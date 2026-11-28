@@ -1,0 +1,120 @@
+{
+  "description": "Third-party code inside Hoverbird. CI checks these hashes (Scripts/check-vendor.py --integrity); a weekly workflow looks for upstream updates and security advisories. After updating a component, run python3 Scripts/check-vendor.py --write and update this entry.",
+  "schema": 1,
+  "components": [
+    {
+      "name": "Defaults",
+      "kind": "source",
+      "path": "Vendor/Defaults",
+      "version": "9.0.6",
+      "upstream": "https://github.com/sindresorhus/Defaults",
+      "tag": "9.0.6",
+      "commit": "8192b0986611e105355a9433e99bf5c79469fbbd",
+      "license": "MIT",
+      "license_file": "Vendor/Defaults/LICENSE",
+      "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
+      "modified": "none (the DefaultsMacros targets are not vendored)",
+      "verified_against_upstream": "2026-11-28: all 13 files (Sources/Defaults/*.swift and LICENSE) are byte-identical to tag 9.0.6",
+      "tree_sha256": "b036f40103484b8d584c5d7d96219644b24ca27be718db0c6a6b8b255e9fefd2"
+    },
+    {
+      "name": "KeyboardShortcuts",
+      "kind": "source",
+      "path": "Vendor/KeyboardShortcuts",
+      "version": "2.4.0",
+      "upstream": "https://github.com/sindresorhus/KeyboardShortcuts",
+      "tag": "2.4.0",
+      "commit": "1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27",
+      "license": "MIT",
+      "license_file": "Vendor/KeyboardShortcuts/LICENSE",
+      "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
+      "modified": "Recorder.swift: its three #Preview blocks are removed (swiftc can't build them without the Previews macro plugin). resource_bundle_accessor.swift is Hoverbird's own: it replaces the Bundle.module accessor SwiftPM generates.",
+      "verified_against_upstream": "2026-11-28: 26 of 28 files (Sources/KeyboardShortcuts, its Localization and LICENSE) are byte-identical to tag 2.4.0; Recorder.swift differs only by the removed #Preview blocks; resource_bundle_accessor.swift isn't upstream",
+      "tree_sha256": "a8d5ccf988f836fe4c5fdfc0c42229053ab6221e6f17b316262cfa1142f76c3d"
+    },
+    {
+      "name": "LaunchAtLogin",
+      "kind": "source",
+      "path": "Vendor/LaunchAtLogin",
+      "version": "1.1.0",
+      "upstream": "https://github.com/sindresorhus/LaunchAtLogin-Modern",
+      "tag": "v1.1.0",
+      "commit": "a04ec1c363be3627734f6dad757d82f5d4fa8fcc",
+      "license": "MIT",
+      "license_file": "Vendor/LaunchAtLogin/LICENSE",
+      "copyright": "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
+      "modified": "none",
+      "verified_against_upstream": "2026-11-28: LaunchAtLogin.swift and LICENSE are byte-identical to tag v1.1.0",
+      "tree_sha256": "4847a24840f90a714d967bc093b5dd333107cf3e9d03f273239d7573a074d221"
+    },
+    {
+      "name": "SwiftUIIntrospect",
+      "kind": "source",
+      "path": "Vendor/SwiftUIIntrospect",
+      "version": "1.3.0",
+      "upstream": "https://github.com/siteline/swiftui-introspect",
+      "tag": "1.3.0",
+      "commit": "807f73ce09a9b9723f12385e592b4e0aaebd3336",
+      "license": "MIT",
+      "license_file": "Vendor/SwiftUIIntrospect/LICENSE",
+      "copyright": "Copyright 2019 Timber Software",
+      "modified": "none",
+      "verified_against_upstream": "2026-11-28: all 61 files (Sources/*.swift, Sources/ViewTypes/*.swift and LICENSE) are byte-identical to tag 1.3.0",
+      "tree_sha256": "1bbbe615ed02c90cc977aa74dbb75eab2212517f0449e48bcad7e6cd986c05ac"
+    },
+    {
+      "name": "SkyLightWindow",
+      "kind": "source",
+      "path": "Vendor/SkyLightWindow",
+      "version": "1.0.0",
+      "upstream": "https://github.com/Lakr233/SkyLightWindow",
+      "tag": "1.0.0",
+      "commit": "b7bd99f62a0673a99bed4bfd31098ca1dcdd10eb",
+      "license": "MIT",
+      "license_file": "Vendor/SkyLightWindow/LICENSE",
+      "copyright": "Copyright (c) 2025 Lakr Aream",
+      "modified": "none",
+      "verified_against_upstream": "2026-11-28: all 6 files are byte-identical to tag 1.0.0",
+      "tree_sha256": "4f6e2335ab4a4ca6786f0c4b1d0f3bb8e4403fca22f8f320ea5cc6f413c74e4b"
+    },
+    {
+      "name": "MacroVisionKit",
+      "kind": "source",
+      "path": "Vendor/MacroVisionKit",
+      "version": "0.2.0",
+      "upstream": "https://github.com/TheBoredTeam/MacroVisionKit",
+      "tag": "v0.2.0",
+      "commit": "da481a6be8d8b1bf7fcb218507a72428bbcae7b0",
+      "license": "MIT",
+      "license_file": "Vendor/MacroVisionKit/LICENSE",
+      "copyright": "Copyright (c) 2024 github.com/theboringhumane",
+      "modified": "none",
+      "verified_against_upstream": "2026-11-28: FullScreenMonitor.swift and LICENSE are byte-identical to tag v0.2.0",
+      "tree_sha256": "d42b8138323c17a79ed5e865fe876884fadf984a4115971decaf707bc828d761"
+    },
+    {
+      "name": "mediaremote-adapter",
+      "kind": "prebuilt",
+      "path": "mediaremote-adapter",
+      "exclude": [
+        "SOURCE.md"
+      ],
+      "version": "0.7.0",
+      "upstream": "https://github.com/ungive/mediaremote-adapter",
+      "tag": "v0.7.0",
+      "commit": "252de63fee59dd8310191cba55d7ed46805ced4d",
+      "test_client_commit": "dc0eb4bfd0aae1e5db574b249c656e3cbcee61f0",
+      "license": "BSD-3-Clause",
+      "license_file": "THIRD_PARTY_LICENSES",
+      "copyright": "Copyright (c) 2025, Jonas van den Berg and contributors",
+      "modified": "none (prebuilt files from boring.notch commit 61487af, unchanged; see mediaremote-adapter/SOURCE.md)",
+      "verified_against_upstream": "2026-11-28: mediaremote-adapter.pl is byte-identical to bin/mediaremote-adapter.pl at v0.7.0 and at dc0eb4b; the framework and the test client are prebuilt binaries (a rebuild isn't byte-identical), pinned by the SHA-256 values below",
+      "files": {
+        "MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter": "91eb19837ca9f2779e476dc8e67d12bc28331dd557c87a19b0e45463c739c2fc",
+        "MediaRemoteAdapterTestClient": "f177cc4a7d79ea5d70f330eac6266884527039196215738373ea813034285c2a",
+        "mediaremote-adapter.pl": "9ac5ed4532ad78431a85dd30e353efeca84391c4b84c760de74399c09cc2f2ca"
+      },
+      "tree_sha256": "fdb6344ea826996c11fbdf650df2bd1c981f238bdebd2f238a3c32e954cde371"
+    }
+  ]
+}

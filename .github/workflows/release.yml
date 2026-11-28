@@ -4,38 +4,101 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+# Nothing at the workflow level: each job asks only for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish
+  build:
+    name: Build
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0   # the build number is the commit count
+          fetch-depth: 0   # the build number is the commit count; the tag check needs main's history
+          persist-credentials: false
+
+      - name: Version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG isn't a release tag like v1.2.3 or v1.2.3-beta.2"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Make sure the tag object itself is here, not just the commit it points at.
+          git fetch --force --no-tags origin "+refs/tags/$TAG:refs/tags/$TAG" "+refs/heads/main:refs/remotes/origin/main" \
+            || echo "::warning::Couldn't refresh $TAG and main from origin; using the checkout's copies"
+          COMMIT="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          if [[ "$COMMIT" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The checkout ($(git rev-parse HEAD)) isn't the commit $TAG points at ($COMMIT)"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::$TAG points at $COMMIT, which isn't on main. Release only commits that are on main."
+            exit 1
+          fi
+          if [[ -f .github/allowed_signers ]]; then
+            if [[ "$(git cat-file -t "refs/tags/$TAG")" != "tag" ]]; then
+              echo "::error::$TAG is a lightweight tag. Create a signed, annotated tag: git tag -s $TAG -m \"Hoverbird ${TAG#v}\""
+              exit 1
+            fi
+            git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag "$TAG"
+          fi
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: latest-stable
 
+      - name: Security checks
+        run: ./Scripts/check.sh
+
+      - name: Tests
+        run: ./Scripts/test.sh
+
       - name: Build
+        env:
+          HB_VERSION: ${{ steps.version.outputs.version }}
         run: ./Scripts/build.sh
 
       - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ditto -c -k --sequesterRsrc --keepParent build/Hoverbird.app "Hoverbird-$VERSION.zip"
-          shasum -a 256 "Hoverbird-$VERSION.zip" > "Hoverbird-$VERSION.zip.sha256"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/Hoverbird.app "dist/Hoverbird-$VERSION.zip"
+          (cd dist && shasum -a 256 "Hoverbird-$VERSION.zip" > "Hoverbird-$VERSION.zip.sha256")
+          python3 Scripts/sbom.py --version "$VERSION" --artifact "dist/Hoverbird-$VERSION.zip" \
+            --out "dist/Hoverbird-$VERSION.spdx.json"
 
       - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {found=1; next} found && (/^## \[/ || /^\[[^]]+\]: /) {exit} found' CHANGELOG.md > notes.md
-          cat >> notes.md <<'NOTES'
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {found=1; next} found && (/^## \[/ || /^\[[^]]+\]: /) {exit} found' CHANGELOG.md > dist/notes.md
+          if [[ ! -s dist/notes.md ]]; then
+            echo "::warning::CHANGELOG.md has no section for $VERSION"
+          fi
+          SHA256="$(cut -d' ' -f1 "dist/Hoverbird-$VERSION.zip.sha256")"
+          cat >> dist/notes.md <<'NOTES'
 
           ---
 
@@ -45,15 +108,77 @@ jobs:
           2. Open it. macOS can't verify the developer yet, so go to **System Settings › Privacy & Security** and click **Open Anyway** (once).
           3. Grant the permissions for the features you want — see the [README](https://github.com/prashanth-manchikatla/Hoverbird#permissions).
 
-          Verify the download: `shasum -a 256 -c Hoverbird-*.zip.sha256`
-          NOTES
+          ### Verify the download
 
-      - name: Publish
+          SHA-256 of `Hoverbird-@VERSION@.zip`:
+
+          ```
+          @SHA256@
+          ```
+
+          - Check the checksum: `shasum -a 256 -c Hoverbird-@VERSION@.zip.sha256`
+          - Check that this repository's release workflow built it, from the tagged commit: `gh attestation verify Hoverbird-@VERSION@.zip -R @REPO@`
+          - What's inside: `Hoverbird-@VERSION@.spdx.json` (an SPDX software bill of materials, also attested)
+          NOTES
+          sed -i '' -e "s|@VERSION@|$VERSION|g" -e "s|@SHA256@|$SHA256|g" -e "s|@REPO@|$REPO|g" dist/notes.md
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write       # create the release
+      id-token: write       # sign the attestations (Sigstore)
+      attestations: write   # store them
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/Hoverbird-${{ needs.build.outputs.version }}.zip
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/Hoverbird-${{ needs.build.outputs.version }}.zip
+          sbom-path: dist/Hoverbird-${{ needs.build.outputs.version }}.spdx.json
+
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          PRERELEASE=""
-          [[ "$VERSION" == *-* ]] && PRERELEASE="--prerelease"
-          gh release create "$GITHUB_REF_NAME" "Hoverbird-$VERSION.zip" "Hoverbird-$VERSION.zip.sha256" \
-            --title "Hoverbird $VERSION" --notes-file notes.md $PRERELEASE
+          PRERELEASE=false
+          [[ "$VERSION" == *-* ]] && PRERELEASE=true
+          # Immutable releases: attach every asset while the release is a draft, then publish.
+          if STATE="$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$STATE" != "true" ]]; then
+              echo "::error::$TAG is already published"
+              exit 1
+            fi
+            echo "Reusing the draft for $TAG left by an earlier run"
+            gh release edit "$TAG" --repo "$REPO" --title "Hoverbird $VERSION" --notes-file dist/notes.md \
+              --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "Hoverbird $VERSION" \
+              --notes-file dist/notes.md --prerelease="$PRERELEASE"
+          fi
+          gh release upload "$TAG" --repo "$REPO" --clobber \
+            "dist/Hoverbird-$VERSION.zip" "dist/Hoverbird-$VERSION.zip.sha256" "dist/Hoverbird-$VERSION.spdx.json"
+          gh release edit "$TAG" --repo "$REPO" --draft=false

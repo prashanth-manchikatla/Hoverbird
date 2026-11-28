@@ -1,0 +1,3 @@
+# Keys allowed to sign Hoverbird's release tags (the release workflow checks: git verify-tag).
+# One line per key: <email> namespaces="git" <public key>. See docs/releasing.md.
+179593242+prashanth-manchikatla@users.noreply.github.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxd4WOTdCW2wK62dNFeRxQjx2hKWdYkbdvvDN5H97ZA

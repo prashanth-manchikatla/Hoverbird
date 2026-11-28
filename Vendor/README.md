@@ -15,3 +15,7 @@ boring.notch resolved:
 
 Local change: `KeyboardShortcuts/resource_bundle_accessor.swift` replaces the
 SwiftPM-generated `Bundle.module` accessor.
+
+Each module is pinned in `manifest.json` (upstream commit, license, and a hash of its files, checked
+by `Scripts/check.sh`). After updating one, run `python3 Scripts/check-vendor.py --write` and update its
+entry; the weekly *Dependencies* workflow lists newer upstream releases and security advisories.
