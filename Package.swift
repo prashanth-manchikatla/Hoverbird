@@ -44,7 +44,6 @@ let package = Package(
             exclude: [
                 "Assets.xcassets",
                 "Info.plist",
-                "boringNotch.entitlements",
                 "Localizable.xcstrings",
                 "metal",
                 "Preview Content",

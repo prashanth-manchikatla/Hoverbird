@@ -7,6 +7,11 @@
 #   ./Scripts/build.sh --install  # build, copy to /Applications, (re)launch
 #   ./Scripts/build.sh --debug    # unoptimised build (faster compile)
 #
+# Environment:
+#   HB_VERSION=1.2.3[-beta.1]  the release version (the release workflow passes the tag's)
+#   HB_SIGNING_DIR / HB_KEYCHAIN  where ./Scripts/setup-signing.sh put the local identity
+#   HB_ALLOW_ADHOC=1           sign ad-hoc if the local identity is set up but can't sign
+#
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +19,22 @@ cd "$ROOT"
 
 APP_NAME="Hoverbird"
 BUNDLE_ID="app.hoverbird.mac"
-VERSION="1.0.0"
+# CFBundleShortVersionString takes numbers only. A release build also keeps the full version
+# (1.0.0-beta.2) in HBReleaseVersion, for Settings › About and the update check; local builds
+# say "dev" there.
+RELEASE_VERSION="${HB_VERSION:-}"
+# The same rule as the release workflow's tag check (semantic version, optional pre-release part).
+VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+if [[ -n "$RELEASE_VERSION" ]]; then
+  if [[ ! "$RELEASE_VERSION" =~ $VERSION_PATTERN ]]; then
+    echo "HB_VERSION must look like 1.2.3 or 1.2.3-beta.1 (got '$RELEASE_VERSION')" >&2
+    exit 2
+  fi
+  VERSION="${RELEASE_VERSION%%-*}"
+else
+  VERSION="1.0.0"
+  RELEASE_VERSION="dev"
+fi
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 MIN_MACOS="14.0"
 ARCH="$(uname -m)"
@@ -42,79 +62,27 @@ mkdir -p "$MOD_DIR" "$LIB_DIR" "$STAMP_DIR" "$OUT_DIR"
 touch "$OUT_DIR/.metadata_never_index"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
-log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-
-# --- Pick an SDK whose Swift interfaces this compiler can read -----------------
-pick_sdk() {
-  local cache="$ROOT/.build/manual/sdk.txt"
-  local compiler_id
-  compiler_id="$(swiftc --version 2>&1 | head -1)"
-  if [[ -f "$cache" ]] && [[ "$(head -1 "$cache")" == "$compiler_id" ]] && [[ -d "$(sed -n 2p "$cache")" ]]; then
-    sed -n 2p "$cache"; return
-  fi
-  local candidates=()
-  [[ -n "${SDKROOT:-}" ]] && candidates+=("$SDKROOT")
-  local clt="/Library/Developer/CommandLineTools/SDKs"
-  for s in "$clt"/MacOSX26*.sdk "$clt"/MacOSX.sdk "$(xcrun --show-sdk-path 2>/dev/null || true)" "$clt"/MacOSX*.sdk; do
-    [[ -d "$s" ]] && candidates+=("$s")
-  done
-  local probe="$ROOT/.build/manual/sdk-probe"
-  mkdir -p "$probe"
-  echo 'import SwiftUI; let _ = Text("x")' > "$probe/probe.swift"
-  for sdk in "${candidates[@]}"; do
-    if swiftc -typecheck -sdk "$sdk" -target "$TARGET" "$probe/probe.swift" >/dev/null 2>&1; then
-      printf '%s\n%s\n' "$compiler_id" "$sdk" > "$cache"
-      echo "$sdk"; return
-    fi
-  done
-  echo "No usable macOS SDK found for $(swiftc --version 2>&1 | head -1)" >&2
-  exit 1
-}
+# SDK picking + vendored modules, shared with Scripts/test.sh (same flags → shared modules).
+# shellcheck source=lib/swiftc-common.sh
+source "$ROOT/Scripts/lib/swiftc-common.sh"
 SDK="$(pick_sdk)"
 log "Using SDK: $SDK"
 
 COMMON_FLAGS=(-sdk "$SDK" -target "$TARGET" "${OPT_FLAGS[@]}" -module-cache-path "$BUILD_DIR/module-cache")
 
 # --- Vendored dependency modules (rebuilt only when their sources change) ------
-build_module() {
-  local name="$1"; shift
-  local lang="$1"; shift
-  local src_dir="$ROOT/Vendor/$name"
-  local sources=()
-  while IFS= read -r -d '' f; do sources+=("$f"); done < <(find "$src_dir" -name '*.swift' -print0 | sort -z)
-  local hash
-  hash="$( (printf '%s\n' "${COMMON_FLAGS[@]}" "$lang"; cat "${sources[@]}") | shasum -a 256 | cut -d' ' -f1)"
-  if [[ -f "$STAMP_DIR/$name" ]] && [[ "$(cat "$STAMP_DIR/$name")" == "$hash" ]] \
-     && [[ -f "$LIB_DIR/lib$name.a" ]] && [[ -d "$MOD_DIR/$name.swiftmodule" || -f "$MOD_DIR/$name.swiftmodule" ]]; then
-    return
-  fi
-  log "Compiling module $name (${#sources[@]} files)"
-  swiftc "${COMMON_FLAGS[@]}" -swift-version "$lang" -suppress-warnings \
-    -module-name "$name" -parse-as-library \
-    -I "$MOD_DIR" \
-    -emit-module -emit-module-path "$MOD_DIR/$name.swiftmodule" \
-    -emit-library -static -o "$LIB_DIR/lib$name.a" \
-    "${sources[@]}"
-  echo "$hash" > "$STAMP_DIR/$name"
-}
-
-build_module Defaults 5
-build_module KeyboardShortcuts 5
-build_module LaunchAtLogin 5
-build_module SwiftUIIntrospect 5
-build_module SkyLightWindow 5
-build_module MacroVisionKit 6
+build_vendored_modules
 
 # --- The app itself --------------------------------------------------------------
 APP_SOURCES=()
-while IFS= read -r -d '' f; do APP_SOURCES+=("$f"); done < <(find "$ROOT/boringNotch" -name '*.swift' -not -path '*/Preview Content/*' -print0 | sort -z)
+while IFS= read -r -d '' f; do APP_SOURCES+=("$f"); done < <(app_sources)
 log "Compiling $APP_NAME (${#APP_SOURCES[@]} files, $CONFIG)"
 COMPILE_LOG="$BUILD_DIR/compile.log"
 set +e
 swiftc "${COMMON_FLAGS[@]}" -swift-version 5 \
   -module-name "$APP_NAME" -parse-as-library \
   -I "$MOD_DIR" -L "$LIB_DIR" \
-  -lDefaults -lKeyboardShortcuts -lLaunchAtLogin -lSwiftUIIntrospect -lSkyLightWindow -lMacroVisionKit \
+  "${VENDORED_LINK_FLAGS[@]}" \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -Xlinker -dead_strip \
   -o "$BUILD_DIR/$APP_NAME" \
@@ -135,6 +103,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BUILD_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
+  -e "s/__RELEASE__/$RELEASE_VERSION/" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
@@ -155,28 +124,11 @@ cp -R "$ROOT/Vendor/KeyboardShortcuts/Localization/"*.lproj "$KS_BUNDLE/"
 ditto "$ROOT/mediaremote-adapter/MediaRemoteAdapter.framework" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
 
 # --- Code signing -------------------------------------------------------------------
-KEYCHAIN="$HOME/Library/Keychains/hoverbird-codesign.keychain-db"
-SIGN_ARGS=(--sign -)
-if [[ -f "$KEYCHAIN" && -f "$ROOT/.signing/keychain.pass" ]]; then
-  security unlock-keychain -p "$(cat "$ROOT/.signing/keychain.pass")" "$KEYCHAIN"
-  IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/Hoverbird Local Signing/ {print $2; exit}')"
-  if [[ -n "$IDENTITY" ]]; then
-    SIGN_ARGS=(--sign "$IDENTITY" --keychain "$KEYCHAIN")
-  fi
-fi
-sign_bundle() {
-  codesign --force --timestamp=none "$@" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework" 2>/dev/null &&
-  codesign --force --timestamp=none "$@" --identifier "$BUNDLE_ID" "$APP" 2>/dev/null
-}
-if [[ "${SIGN_ARGS[1]}" != "-" ]] && sign_bundle "${SIGN_ARGS[@]}"; then
-  log "Signed with local identity ${SIGN_ARGS[1]}"
-else
-  # Ad-hoc signature: works everywhere locally. macOS ties privacy permissions to
-  # this exact build, so after a rebuild re-enable Hoverbird in Privacy settings.
-  sign_bundle --sign -
-  log "Signed ad-hoc"
-fi
-codesign --verify --strict "$APP"
+# Hardened runtime + entitlements, with the local identity or ad-hoc: see Scripts/lib/signing.sh.
+# shellcheck source=lib/signing.sh
+source "$ROOT/Scripts/lib/signing.sh"
+sign_app "$APP" "$BUNDLE_ID" "$ROOT/Resources/Hoverbird.entitlements" || exit 1
+log "Signed ($SIGNED_WITH, hardened runtime)"
 
 SIZE="$(du -sh "$APP" | cut -f1)"
 log "Built $APP ($SIZE)"
