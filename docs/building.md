@@ -28,6 +28,31 @@ recompile the app. Warnings and errors go to `.build/manual/<config>/compile.log
 `--install` *moves* the app to `/Applications` (so Spotlight and Launchpad only ever see one copy) and
 restarts it. Plain builds stay in `build/`, which is kept out of Spotlight.
 
+Every build is signed with the **hardened runtime** and the entitlements in
+`Resources/Hoverbird.entitlements` (camera, microphone, Apple Events, calendars, location). With it,
+macOS refuses `DYLD_INSERT_LIBRARIES` and libraries that are neither Apple's nor Hoverbird's own, so no
+other program can run code inside Hoverbird and use its permissions. The build fails if the signature
+lacks it. A feature that needs a new kind of protected resource needs its entitlement added there.
+
+`HB_VERSION=1.2.3-beta.1 ./Scripts/build.sh` builds a release version (the release workflow passes the
+tag's); without it a build is a `dev` build, which Settings › About shows and the update check skips.
+
+## Checks and tests
+
+```bash
+./Scripts/check.sh    # leftover test hooks, security lint, vendored-code integrity
+./Scripts/test.sh     # the unit tests in Tests/HoverbirdTests (--filter <text>, --list)
+```
+
+CI runs both on every pull request, and the release workflow runs them again before it builds.
+`test.sh` compiles the app as a testable library (the first run takes a few minutes, later runs only
+recompile what changed) and runs the tests with `HOME` pointed at a throwaway folder, so they never
+touch your data.
+
+Vendored code is pinned in `Vendor/manifest.json` (version, upstream commit, license, a hash of the
+files). After updating a vendored module, run `python3 Scripts/check-vendor.py --write` and update its
+entry; a weekly workflow reports newer upstream releases and any GitHub security advisory for them.
+
 ## Stable signing (recommended for development)
 
 macOS ties privacy permissions — Accessibility, Screen Recording — to an app's code signature. Builds are
@@ -41,8 +66,15 @@ builds a stable signature once:
 
 This creates a private, self-signed identity named **Hoverbird Local Signing** in its own keychain
 (`~/Library/Keychains/hoverbird-codesign.keychain-db`) with a random password in `.signing/`
-(git-ignored). `build.sh` uses it automatically when present and falls back to ad-hoc signing otherwise.
-The identity never leaves your Mac and is trusted only for code signing.
+(git-ignored). `build.sh` uses it automatically when present; without it, builds are ad-hoc signed. If
+the identity is set up but can't sign, the build stops instead of quietly signing ad-hoc (an ad-hoc
+build would lose every permission once installed); `HB_ALLOW_ADHOC=1` signs ad-hoc anyway.
+
+macOS gives Hoverbird's permissions to anything signed with this identity, so its keychain stays
+**locked and off your keychain search list** except for the moment `build.sh` signs. Anything that can
+read `.signing/` can still unlock it: keep that folder private, and run `--remove` when you stop
+building Hoverbird. Set up before November 2026? Your first build moves the keychain off the search
+list and locks it; `./Scripts/setup-signing.sh --harden` does the same right away.
 
 ## Opening in Xcode
 
@@ -58,23 +90,26 @@ frameworks — is `Scripts/build.sh`.
 | `Vendor/` | Vendored Swift dependencies (see `Vendor/README.md`) |
 | `mediaremote-adapter/` | The MediaRemote adapter that sends media commands (required since macOS 15.4) |
 | `Resources/` | `Info.plist`, app icon, images |
-| `Scripts/` | `build.sh`, `setup-signing.sh`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`) |
+| `Scripts/` | `build.sh`, `setup-signing.sh`, `check.sh`, `test.sh`, `check-vendor.py`, `sbom.py`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`); shared helpers in `Scripts/lib/` |
+| `Tests/` | Unit tests (`Tests/HoverbirdTests`), run by `Scripts/test.sh` |
 | `docs/` | Documentation and README assets |
 
 See [architecture.md](architecture.md) for how the pieces fit together.
 
 ## Runtime files
 
-Hoverbird keeps a few files in `~/Library/Application Support/Hoverbird/`:
+Hoverbird keeps a few files in `~/Library/Application Support/Hoverbird/`. The folder and everything in it
+are readable only by you:
 
 | File | Purpose |
 |---|---|
-| `notes.json` | Your to-dos and note (owner-only permissions) |
+| `notes.json` | Your to-dos and note |
+| `clipboard.json` | Clipboard history (never password-manager copies or one-time codes) |
 | `ai-pricing.json` | Extra or overriding model prices for AI Usage (optional) |
 | `ai-debug.txt` | The *shape* of live-limit responses — keys and numbers only, never tokens |
-| `tuning.json` | Live-video tuning knobs (`liveVideoDebug`, `liveVideoMotionThreshold`, …) |
+| `tuning.json` | Tuning knobs (`liveVideoDebug`, `cinemaDebug`, `liveVideoMotionThreshold`, …). The debug switches write `*-debug.txt` logs next to it — turn them off when you're done |
 | `liveactivity-rules.json` | Extra matching rules for mirrored iPhone Live Activities |
-| `diagnostics.txt` | Written by *Settings › iPhone & Notifications › Export diagnostics* |
+| `diagnostics.txt` | Written by *Settings › iPhone & Notifications › Export diagnostics*, with personal details masked |
 
 ## Troubleshooting
 

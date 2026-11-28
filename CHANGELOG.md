@@ -68,6 +68,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   screen), and picture modes no longer resize the trailer in a page's header.
 - AI Usage showed the Claude plan you signed in with (Pro after an upgrade to Max); the plan now comes from
   the account profile Claude Code keeps current.
+- Copy OTP missed a code followed by a full stop or a comma ("Your code is 482913. Don't share it.").
+
+### Security
+
+- **Hoverbird is signed with the hardened runtime**, with only the entitlements its features use. Before,
+  any program on your Mac could start Hoverbird with an injected library and use Hoverbird's permissions
+  (Accessibility, Screen Recording, Camera, Full Disk Access…). Everyone running 1.0.0-beta.1 should update.
+- The Theater, a browser without an address bar, now keeps to the streaming service: a link to another site
+  opens in your browser, an ad's redirect or a link into an app doesn't open at all, sign-in pages show their
+  address, and pages can't use the camera, the microphone or your location. A page that keeps crashing
+  is no longer reloaded forever.
+- The Theater keeps sign-ins that sites end when Hoverbird quits only if you turn that on (*Settings ›
+  Cinema*); it used to keep them for 30 days, Amazon's included.
+- With *Show on lock screen* on, the whole island — clipboard, notifications, notes, AI prompts, Shortcuts,
+  camera — worked over the lock screen. While your Mac is locked it now shows only what's playing, timers
+  and charging.
+- One-time codes copied with Copy OTP are marked concealed, so clipboard histories (Hoverbird's own
+  included) don't keep them, and they're cleared from the clipboard after 90 seconds. Open Link opens only
+  web and mail links.
+- Exported diagnostics, which the bug form asks for, included notification text and, for Safari, your
+  recent page titles. They now mask your name, this Mac's name, your Wi-Fi network and devices, e-mail
+  addresses, phone numbers and long numbers, show Notification Center only as structure, and list only
+  the playing app's playback menus.
+- Everything Hoverbird writes is readable only by you, older files included.
+- Other apps can no longer make Hoverbird show permission prompts or write diagnostics (two distributed
+  notifications it used to accept).
+- App Transport Security is back on; only `localhost` (the YouTube Music companion app) may use plain HTTP.
+- Shelf › Compress no longer reads a file name starting with "-" as an option of `zip`; running a shortcut
+  through iPhone Mirroring stops typing as soon as another app takes focus; Awake's administrator commands
+  are fixed strings; the weather request sends a coarser location.
+- Releases: built from a signed tag on `main` after checks and tests, with build-provenance and SBOM
+  attestations, by a build job that can't write to the repository, and immutable once published. CodeQL,
+  a weekly check of vendored code, and pinned GitHub Actions. *Settings › About › Updates* tells you when a
+  newer release exists.
+- Local signing identity: its keychain stays locked and off your search list except while `build.sh` signs,
+  and a build no longer falls back to ad-hoc signing when the identity can't sign.
 
 ## [1.0.0-beta.1] — 2026-11-25
 

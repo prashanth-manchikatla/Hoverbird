@@ -198,14 +198,29 @@ See **[docs/features.md](docs/features.md)** for the complete tour.
 ### Download
 
 1. Download **Hoverbird-*version*.zip** from the [latest release](https://github.com/prashanth-manchikatla/Hoverbird/releases).
-2. Unzip it and drag **Hoverbird.app** to **Applications**.
+2. Check it (below), unzip it and drag **Hoverbird.app** to **Applications**.
 3. Open it. macOS will say it can't verify the developer — Hoverbird isn't notarized yet — so go to
    **System Settings › Privacy & Security** and click **Open Anyway** (you only do this once).
 4. Grant the permissions you want (see below). Hoverbird starts at login from then on.
 
+#### Verify a download
+
+Hoverbird isn't signed with an Apple Developer ID yet, so macOS can't vouch for it — but you can check
+that the zip is exactly what this repository's release workflow built from the tagged commit:
+
+```bash
+shasum -a 256 -c Hoverbird-<version>.zip.sha256          # the file isn't damaged
+gh attestation verify Hoverbird-<version>.zip -R prashanth-manchikatla/Hoverbird   # GitHub built it, from this repo
+```
+
+The release notes repeat the SHA-256, and releases can't be changed after they're published. Each
+release also lists what's inside it (`Hoverbird-<version>.spdx.json`, a software bill of materials).
+
 > [!NOTE]
 > Release builds are ad-hoc signed, so after installing an update macOS may ask for permissions again.
 > Building from source with a local signing identity avoids that — see [docs/building.md](docs/building.md).
+> Hoverbird doesn't update itself: once a day it checks GitHub for a newer release and tells you
+> (*Settings › About › Updates*, where you can turn that off).
 
 ### Build from source
 
@@ -233,12 +248,15 @@ Hoverbird asks only for what a feature needs, and every feature works on its own
 | Accessibility | Notification mirroring, media fallbacks, window snapping, ⌘C ⌘C, paste |
 | Screen & System Audio Recording | Screenshots, screen recording, the live video in the artwork, Copy Text |
 | Camera / Microphone | The mirror, photos and videos (the mic is on only while recording) |
-| Calendars | Upcoming meetings and the Join button |
+| Calendars & Reminders | Upcoming meetings and the Join button, reminders next to the calendar |
 | Location | Weather, and the Wi-Fi network name |
 | Bluetooth | AirPods and accessory batteries |
+| Automation | Controlling Music and Spotify; Cinema's picture modes in Safari and Chrome-family browsers |
+| Full Disk Access *(optional)* | Only for *Settings › Cinema › Reuse my browser sign-in* (off unless you turn it on) |
 
 **Optional:** *AI Usage › Show live limits* reads the sign-in Claude Code already keeps in your Keychain,
-only after you turn it on. Read **[docs/privacy.md](docs/privacy.md)** for exactly what each feature touches.
+only after you turn it on. Read **[docs/privacy.md](docs/privacy.md)** for exactly what each feature touches,
+and **[docs/security.md](docs/security.md)** for how Hoverbird keeps those permissions to itself.
 
 ## Keyboard shortcuts
 

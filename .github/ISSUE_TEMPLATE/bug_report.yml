@@ -88,7 +88,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics (optional)
-      description: For iPhone / notification issues, Settings › iPhone & Notifications › Export diagnostics. Review it before pasting.
+      description: For iPhone / notification issues, Settings › iPhone & Notifications › Export diagnostics. Hoverbird masks your name, Wi-Fi network, devices, e-mail addresses, phone numbers and notification text, but this is public — read it once before pasting, and send anything sensitive through a private security report instead.
       render: text
   - type: checkboxes
     id: checks

@@ -27,8 +27,10 @@ troubleshooting, and [docs/architecture.md](docs/architecture.md) for how the co
    before writing code, so we can agree on the approach.
 2. **Branch** from `main`: `feat/short-description`, `fix/short-description`, `docs/…`.
 3. **Keep it focused.** One feature or fix per pull request.
-4. **Build and try it.** `./Scripts/build.sh` must succeed with no new warnings in the code you touched,
-   and you should have used the feature yourself in the running app.
+4. **Build, check and try it.** `./Scripts/build.sh` must succeed with no new warnings in the code you
+   touched, `./Scripts/check.sh` and `./Scripts/test.sh` must pass (CI runs all three), and you should have
+   used the feature yourself in the running app. Add tests in `Tests/HoverbirdTests/` for logic you add —
+   especially anything that decides what's safe to show, store, open or send.
 5. **Open a pull request** using the template, with screenshots or a short recording for anything
    visible.
 
@@ -42,6 +44,10 @@ These keep Hoverbird fast and trustworthy — reviews check for them:
   anything that runs in the background.
 - **Private by default.** Don't send data off the Mac unless the feature is exactly that, and make
   anything that reads another app's data or sign-in opt-in, with a clear explanation. Never log secrets.
+- **Safe by design.** No commands from other apps (no URL schemes or distributed notifications that act),
+  no shell (run tools directly with an argument list), and a new protected resource gets its entitlement in
+  `Resources/Hoverbird.entitlements`. Temporary test hooks (`TEMP*.swift`) never get committed —
+  `check.sh` fails on them. See [docs/security.md](docs/security.md).
 - **Never steal focus.** The island window can't become key; use a non-activating panel for typing.
 - **One feature, one folder** under `boringNotch/Hoverbird/`, starting with a short header comment that
   says what the file does and why.
@@ -71,8 +77,8 @@ Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `chore`, `test`
 
 The bug form asks for your macOS version, your Mac, the Hoverbird version (*Settings › About*) and the
 steps to reproduce. A screenshot or screen recording helps a lot. For iPhone and notification issues,
-*Settings › iPhone & Notifications › Export diagnostics* writes a diagnostics file you can attach after
-reviewing it.
+*Settings › iPhone & Notifications › Export diagnostics* writes a diagnostics file with personal details
+masked; read it once before you attach it to a public issue.
 
 ## License
 

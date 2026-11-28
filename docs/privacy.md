@@ -10,16 +10,22 @@ and each one is either essential to what you asked for or switched off until you
 |---|---|---|
 | AI Usage | Logs your AI tools already write: `~/.claude`, `~/.codex`, `~/.gemini`, `~/.grok` | In memory only. Prompt text is shown in the app but never written anywhere by Hoverbird |
 | Notes | — | `~/Library/Application Support/Hoverbird/notes.json` (owner-only) |
-| Clipboard history | The clipboard (skipping password managers and concealed items) | Application Support, on this Mac |
+| Clipboard history | The clipboard (skipping password managers, concealed items and the one-time codes Hoverbird copies) | `Application Support/Hoverbird/clipboard.json` and its images (owner-only) |
 | Notifications | Notification banners, through Accessibility | In memory |
 | Copy Text / Scan QR | The area of the screen you select, read with Apple's on-device Vision | The clipboard |
+| Copy OTP | A one-time code in a notification | The clipboard, marked concealed (clipboard histories skip it) and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
 | Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays | In memory |
-| Cinema · Theater | The streaming site you open in it | Its own website data on this Mac, like a browser's: your sign-ins (kept until you use **Settings › Cinema › Sign out of all**; sign-ins that sites would drop at quit are kept for 30 days), the Netflix profile you use there, and an encryption key for the site's stored data (`Application Support/Hoverbird/Theater/webcrypto.key`, owner-only — never the Keychain) |
+| Cinema · Theater | The streaming site you open in it | Its own website data on this Mac, like a browser's: your sign-ins (kept until you use **Settings › Cinema › Sign out of all**; sign-ins a site would drop when Hoverbird quits are kept for 30 days only if you turn that on in Settings › Cinema), the Netflix profile you use there, and an encryption key for the site's stored data (`Application Support/Hoverbird/Theater/webcrypto.key`, owner-only — never the Keychain) |
 | Camera & screen capture | Only while you use them | Your capture folder |
+| Diagnostics *(when you export them)* | Menu-bar extras and Notification Center's structure, through Accessibility | `Application Support/Hoverbird/diagnostics.txt` (owner-only), with your name, this Mac's name, your Wi-Fi network and devices, e-mail addresses, phone numbers and long numbers masked, and no notification text |
 
 **Privacy mode** for screen sharing: *Settings › AI Usage › Hide prompts, commands and project names*.
-Hoverbird can also hide itself from screenshots and screen sharing (*Settings › Island*).
+Hoverbird can also hide all its windows from screenshots and screen sharing (*Settings › Island*). With
+*Show on lock screen* on, the island shows only what's playing, timers and charging while your Mac is locked.
+
+Everything Hoverbird writes is readable only by you (owner-only files and folders). Other apps you run
+can still read your files, as with any app that isn't sandboxed — see [docs/security.md](security.md).
 
 ## What uses the network
 
@@ -30,6 +36,7 @@ Hoverbird can also hide itself from screenshots and screen sharing (*Settings �
 | Cinema · Netflix picture | The title's public page on `www.netflix.com` (only its first few KB) and its image on Netflix's image servers (`*.nflxso.net`) — no cookies, nothing about you | Once per title, while it plays on Netflix |
 | AI Usage · live limits *(opt-in)* | `api.anthropic.com` (Claude), `chatgpt.com` (Codex), `cli-chat-proxy.grok.com` (Grok) | Every few minutes while it matters; only for providers you switched on |
 | AI Usage · API accounts *(opt-in)* | `openrouter.ai`, `api.openai.com`, `api.deepseek.com` | Every 10 minutes, only for keys you added |
+| Update check | `api.github.com` (this repository's releases) — no cookies; the User-Agent says only the version | Once a day; turn it off in *Settings › About › Updates* |
 
 ### Live limits and sign-ins
 
@@ -57,9 +64,11 @@ API keys you add in Settings are stored in the macOS Keychain and sent only to t
 | Accessibility | Notification mirroring, media control fallbacks, window snapping, paste |
 | Screen & System Audio Recording | Screenshots, recording, the live video in the artwork, Copy Text |
 | Camera / Microphone | The mirror, photos and videos; the microphone only while recording |
-| Calendars | Upcoming meetings |
+| Calendars & Reminders | Upcoming meetings, reminders next to the calendar |
 | Location | Weather and the Wi-Fi network name |
 | Bluetooth | Accessory batteries |
+| Automation | Controlling Music and Spotify; Cinema's picture modes in Safari and Chrome-family browsers |
+| Full Disk Access *(optional)* | Only *Settings › Cinema › Reuse my browser sign-in*, which is off until you turn it on |
 
 You can grant only the ones for features you use; the rest of Hoverbird keeps working.
 
