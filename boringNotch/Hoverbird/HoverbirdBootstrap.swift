@@ -68,6 +68,8 @@ enum HoverbirdBootstrap {
         IslandLockScreen.shared.setLocked(IslandLockScreen.screenIsLockedNow())
         // "Hide Hoverbird from screenshots & screen sharing" covers every Hoverbird window.
         IslandScreenSharing.start()
+        // Once a day: is there a newer release? (Settings › About › Updates; never installs anything.)
+        UpdateChecker.shared.start()
         // No commands from other apps: any app can post a distributed notification, so Hoverbird
         // listens to none that make it do something (permission prompts and diagnostics are in
         // Settings).

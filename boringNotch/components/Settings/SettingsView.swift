@@ -911,6 +911,8 @@ struct About: View {
                     Text("Version info")
                 }
 
+                UpdatesSettingsSection()
+
                 // GPL-3.0 "Appropriate Legal Notices": copyright, no warranty, how to read the license.
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
