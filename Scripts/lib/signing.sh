@@ -19,11 +19,24 @@
 #
 # Environment: HB_SIGNING_DIR, HB_KEYCHAIN (where setup-signing.sh put things), HB_ALLOW_ADHOC=1.
 
-HB_SIGNING_DIR_DEFAULT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.signing"
-SIGNING_DIR="${HB_SIGNING_DIR:-$HB_SIGNING_DIR_DEFAULT}"
+HB_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KEYCHAIN="${HB_KEYCHAIN:-$HOME/Library/Keychains/hoverbird-codesign.keychain-db}"
+# .signing/ lives in the main checkout; a git worktree of it finds it there.
+signing_dir_default() {
+  local common
+  if [[ -f "$HB_REPO_ROOT/.signing/keychain.pass" ]]; then
+    echo "$HB_REPO_ROOT/.signing"
+  elif common="$(git -C "$HB_REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" &&
+       [[ -f "$(dirname "$common")/.signing/keychain.pass" ]]; then
+    echo "$(dirname "$common")/.signing"
+  else
+    echo "$HB_REPO_ROOT/.signing"
+  fi
+}
+SIGNING_DIR="${HB_SIGNING_DIR:-$(signing_dir_default)}"
 PASS_FILE="$SIGNING_DIR/keychain.pass"
-SIGNING_LOCK="${TMPDIR:-/tmp}/hoverbird-signing.lock"
+# The same path for every build of yours, whatever TMPDIR says.
+SIGNING_LOCK="$HOME/Library/Caches/app.hoverbird.build/signing.lock"
 
 # The user keychain search list, one path per line.
 keychain_search_list() {
@@ -63,11 +76,15 @@ leave_search_list() {
 
 # One build at a time uses the keychain: another build could lock it in the middle of a signature.
 acquire_signing_lock() {
-  local waited=0 owner
+  local waited=0 owner age
+  mkdir -p "$(dirname "$SIGNING_LOCK")"
   until mkdir "$SIGNING_LOCK" 2>/dev/null; do
     owner="$(cat "$SIGNING_LOCK/pid" 2>/dev/null || true)"
-    if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$SIGNING_LOCK"   # left behind by a build that died
+    age=$(( $(date +%s) - $(stat -f %m "$SIGNING_LOCK" 2>/dev/null || date +%s) ))
+    # Left behind by a build that died (its process is gone, or it died before writing its pid).
+    if { [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; } || { [[ -z "$owner" ]] && (( age > 60 )); }; then
+      # Renaming is atomic: of several builds that see the same stale lock, only one takes it away.
+      mv "$SIGNING_LOCK" "$SIGNING_LOCK.stale.$$" 2>/dev/null && rm -rf "$SIGNING_LOCK.stale.$$"
       continue
     fi
     waited=$((waited + 1))
@@ -106,10 +123,19 @@ codesign_bundle() {
 sign_app() {
   local app="$1" bundle_id="$2" entitlements="$3" identity=""
   SIGNED_WITH=""
+  if [[ -f "$KEYCHAIN" && ! -f "$PASS_FILE" && "${HB_ALLOW_ADHOC:-0}" != 1 ]]; then
+    # The identity is set up, but its password isn't where this build looks: an ad-hoc build
+    # would lose every permission once installed.
+    echo "The local signing identity is set up ($KEYCHAIN) but $PASS_FILE is missing." >&2
+    echo "Build from the checkout that has .signing/, set HB_SIGNING_DIR, or set HB_ALLOW_ADHOC=1." >&2
+    return 1
+  fi
   if [[ -f "$KEYCHAIN" && -f "$PASS_FILE" ]]; then
     acquire_signing_lock || return 1
     trap release_signing_lock EXIT
-    trap 'release_signing_lock; exit 130' INT TERM HUP
+    trap 'release_signing_lock; exit 130' INT
+    trap 'release_signing_lock; exit 143' TERM
+    trap 'release_signing_lock; exit 129' HUP
     # Join the search list only once the keychain is really unlocked.
     if security unlock-keychain -p "$(cat "$PASS_FILE")" "$KEYCHAIN" && join_search_list; then
       identity="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/Hoverbird Local Signing/ {print $2; exit}')"

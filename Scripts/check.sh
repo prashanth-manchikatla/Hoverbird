@@ -70,7 +70,7 @@ for my $file (sort @files) {
         if ($line =~ /\b(TEMP[A-Z][A-Za-z0-9]*(?:Hook|Test|E2E|Probe|SelfTest))\b/) {
             report($file, $n, "leftover test hook ($1) - remove it before merging");
         }
-        if ($line =~ /do shell script \\?"\\\(/) {
+        if ($line =~ /do shell script/ && $line =~ /\\\(/) {
             report($file, $n, "AppleScript `do shell script` built with string interpolation - use a fixed command (an enum), never a string from elsewhere");
         }
         if ($line =~ m{"/bin/(?:sh|bash|zsh)"} && $line =~ /"-c"/) {
