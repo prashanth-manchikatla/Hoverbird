@@ -188,6 +188,36 @@ enum OTTDetector {
         return out + ["disney.com", "bamgrid.com", "jio.com", "max.com", "hbomax.com"]
     }()
 
+    /// The sites of every platform, learning platforms included — where the Theater may go.
+    static let allDomains: [String] = {
+        var out = serviceDomains
+        for rule in rules where rule.education {
+            for host in hosts(of: rule) where !out.contains(host) { out.append(host) }
+        }
+        return out
+    }()
+
+    /// The sites of the platform a page belongs to ("www.netflix.com" → ["netflix.com"]; a Prime
+    /// Video page → primevideo.com and the Amazon stores it plays on). Nil for any other site.
+    static func siteDomains(forHost host: String) -> [String]? {
+        let host = host.lowercased()
+        for rule in rules {
+            let hosts = hosts(of: rule)
+            if hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return hosts }
+        }
+        return nil
+    }
+
+    /// A rule's domains as host names ("amazon.in/gp/video" → "amazon.in"), without repeats.
+    private static func hosts(of rule: Rule) -> [String] {
+        var out: [String] = []
+        for domain in rule.domains {
+            let host = String(domain.split(separator: "/").first ?? Substring(domain)).lowercased()
+            if !host.isEmpty, !out.contains(host) { out.append(host) }
+        }
+        return out
+    }
+
     /// The service's web addresses ("netflix.com"), used to find its browser tab.
     static func domains(forPlatformNamed name: String?) -> [String] {
         guard let name else { return [] }

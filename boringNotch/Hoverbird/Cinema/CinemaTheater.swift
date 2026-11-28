@@ -94,6 +94,8 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var lastEscape = Date.distantPast
     /// What you opened (Netflix's "Who's watching?" can send you Home instead).
     private var intendedURL: URL?
+    /// Reloads after the page's renderer crashed (TheaterPolicy caps them).
+    private var crashReloads = TheaterPolicy.CrashReloads()
     private var profilePickedAt = Date.distantPast
     private var keyMonitor: Any?
     /// Esc from anywhere while the Theater is what you see (another app may hold the keyboard).
@@ -362,14 +364,34 @@ final class CinemaTheater: NSObject, ObservableObject {
     pick.click();return 'picked '+id(pick);})('__WANTED__')
     """#
 
-    /// On a sign-in page: one note, so the Theater keeps you signed in for good.
+    /// On a sign-in page: one note with the page's address (the Theater has no address bar).
     private func tipIfSigningIn(_ json: [String: Any]) {
-        guard (json["login"] as? Bool) == true, let path = (json["u"] as? String).flatMap(URL.init(string:))?.path,
-              notedSignIn != path, let note, let screen = window?.screen ?? NSScreen.main else { return }
-        notedSignIn = path
-        note.show(title: "Sign in once",
-                  detail: "Tick “Keep me signed in” if it's offered — the Theater remembers your sign-in",
-                  belowTop: screen.safeAreaInsets.top + 14, seconds: 6)
+        guard (json["login"] as? Bool) == true, let page = (json["u"] as? String).flatMap(URL.init(string:)),
+              notedSignIn != page.path, let note, let screen = window?.screen ?? NSScreen.main else { return }
+        notedSignIn = page.path
+        let text = TheaterPolicy.signInNote(for: page)
+        note.show(title: text.title, detail: text.detail, belowTop: screen.safeAreaInsets.top + 14, seconds: 8)
+    }
+
+    /// TheaterPolicy's answer for a navigation; a link you click to another site opens in your browser.
+    private func policy(for action: WKNavigationAction, mainFrame: Bool) -> WKNavigationActionPolicy {
+        let url = action.request.url
+        switch TheaterPolicy.decide(url, mainFrame: mainFrame, clicked: action.navigationType == .linkActivated,
+                                    opened: intendedURL) {
+        case .allow:
+            return .allow
+        case .openOutside:
+            if let url {
+                NSWorkspace.shared.open(url)
+                if let note, let screen = window?.screen ?? NSScreen.main {
+                    note.show(title: "Opened in your browser", detail: url.host ?? url.absoluteString,
+                              belowTop: screen.safeAreaInsets.top + 14, seconds: 3)
+                }
+            }
+            return .cancel
+        case .block:
+            return .cancel
+        }
     }
 
     /// Netflix's player API when it's there (keeps its controls in step), else the feature's video.
@@ -665,15 +687,54 @@ extension CinemaTheater: WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    /// The page's renderer crashed: reload it, but not forever (TheaterPolicy.CrashReloads).
     nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        MainActor.assumeIsolated { _ = webView.reload() }
+        MainActor.assumeIsolated {
+            if crashReloads.shouldReload() {
+                _ = webView.reload()
+            } else if let note, let screen = window?.screen ?? NSScreen.main {
+                note.show(title: "This page keeps crashing", detail: "Leave the Theater and open it again later",
+                          belowTop: screen.safeAreaInsets.top + 14, seconds: 8)
+            }
+        }
     }
 
-    /// Links that open a new window (sign-in pages…) stay in the Theater.
+    /// Only the service's own pages (and its sign-in pages) replace the Theater's page; see TheaterPolicy.
+    nonisolated func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                             decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        MainActor.assumeIsolated {
+            decisionHandler(policy(for: navigationAction, mainFrame: navigationAction.targetFrame?.isMainFrame ?? true))
+        }
+    }
+
+    /// Pages in the Theater never get the camera or the microphone: Hoverbird's permission isn't theirs.
+    nonisolated func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                             initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                             decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        MainActor.assumeIsolated { decisionHandler(.deny) }
+    }
+
+    /// …nor your location (Hoverbird has it for the weather). WebKit asks these private delegate
+    /// methods when they exist — the newer one first — so the answer is always no.
+    @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
+    nonisolated func denyGeolocation(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
+                                     decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+
+    @objc(_webView:requestGeolocationPermissionForFrame:decisionHandler:)
+    nonisolated func denyGeolocationOlderWebKit(_ webView: WKWebView, frame: WKFrameInfo,
+                                                decisionHandler: @escaping (Bool) -> Void) {
+        decisionHandler(false)
+    }
+
+    /// Links that open a new window (sign-in pages…) stay in the Theater, under the same rules.
     nonisolated func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                              for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         MainActor.assumeIsolated {
-            if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+            if navigationAction.targetFrame == nil, policy(for: navigationAction, mainFrame: true) == .allow {
+                webView.load(navigationAction.request)
+            }
         }
         return nil
     }
@@ -751,8 +812,9 @@ final class TheaterSignIns: NSObject, WKHTTPCookieStoreObserver {
     private var observing = false
     private var pending: Task<Void, Never>?
 
+    /// Only with Settings › Cinema › "Keep sign-ins for 30 days" on (theaterKeepSignIns).
     func start() {
-        guard !observing else { return }
+        guard Defaults[.theaterKeepSignIns], !observing else { return }
         observing = true
         WKWebsiteDataStore.default().httpCookieStore.add(self)
         keepSoon()
@@ -793,9 +855,9 @@ final class TheaterSignIns: NSObject, WKHTTPCookieStoreObserver {
 
     static func isServiceDomain(_ raw: String) -> Bool {
         let host = (raw.hasPrefix(".") ? String(raw.dropFirst()) : raw).lowercased()
-        // Amazon's own sign-in (amazon.in, amazon.com, amazon.co.uk…) is Prime Video's.
-        if host.range(of: "(^|\\.)amazon\\.[a-z]{2,3}(\\.[a-z]{2})?$", options: .regularExpression) != nil { return true }
-        return OTTDetector.serviceDomains.contains { host == $0 || host.hasSuffix("." + $0) }
+        // Amazon's own sign-in (amazon.in, amazon.com, amazon.co.uk…) is Prime Video's: the real
+        // stores only (not any amazon.<two or three letters>, such as amazon.xyz).
+        return TheaterPolicy.host(host, isIn: TheaterPolicy.amazonStores + OTTDetector.serviceDomains)
     }
 }
 

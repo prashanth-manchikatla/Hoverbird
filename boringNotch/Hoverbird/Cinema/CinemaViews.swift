@@ -409,10 +409,11 @@ struct CinemaSettingsView: View {
                     }
                     .disabled(signedOut)
                 }
+                Defaults.Toggle("Keep sign-ins for 30 days, even ones a site ends when Hoverbird quits", key: .theaterKeepSignIns)
             } header: {
                 Text("Theater — the whole 1.54:1 screen")
             } footer: {
-                Text("macOS keeps every full-screen app (Safari, the Netflix web app, Prime Video) below the notch, in a 16:10 area. The Theater is Hoverbird's own window over the whole display, beside the notch too, like VLC's full screen: menu bar and Dock hidden, the service's website inside. Sign in once — it stays signed in, and it never asks for your Mac's password. From the island, “Full 1.54:1” (or Fill, Smart, Stretch while the Netflix app plays) moves what's playing into it. A changes the picture; Esc or ⌘W leaves; ⌘[ goes back.")
+                Text("macOS keeps every full-screen app (Safari, the Netflix web app, Prime Video) below the notch, in a 16:10 area. The Theater is Hoverbird's own window over the whole display, beside the notch too, like VLC's full screen: menu bar and Dock hidden, the service's website inside. Sign in once and tick “Keep me signed in” if the site offers it — the Theater then stays signed in, and it never asks for your Mac's password. Some sites (Amazon for Prime Video) end a sign-in without that tick when Hoverbird quits; the 30-day option keeps those too, in Hoverbird's website data, where other apps on your Mac can read them. Only the service's own pages and its sign-in pages open inside the Theater; a link to another site opens in your browser, and pages can't use your camera or microphone. From the island, “Full 1.54:1” (or Fill, Smart, Stretch while the Netflix app plays) moves what's playing into it. A changes the picture; Esc or ⌘W leaves; ⌘[ goes back.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
