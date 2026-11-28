@@ -99,7 +99,7 @@ enum FeatherSprites {
             ctx.saveGState()
             ctx.addPath(vane)
             ctx.clip()
-            ctx.drawLinearGradient(gradient([(0, rgba(5, 7, 13, 0.97)), (0.6, rgba(14, 17, 28, 0.95)), (1, rgba(30, 36, 56, 0.93))]),
+            ctx.drawLinearGradient(gradient([(0, rgba(7, 7, 8, 0.97)), (0.6, rgba(17, 17, 19, 0.95)), (1, rgba(33, 33, 36, 0.93))]),
                                    start: .zero, end: CGPoint(x: 0, y: L), options: [])
             ctx.setStrokeColor(rgba(255, 255, 255, 0.05))
             ctx.setLineWidth(0.55)
@@ -153,9 +153,10 @@ enum FeatherSprites {
             shaftTop.addLine(to: CGPoint(x: 0, y: 0.5 * L))
             shaftTip.move(to: CGPoint(x: 0, y: 0.5 * L))
             shaftTip.addLine(to: CGPoint(x: 0, y: 0.94 * L))
-            strokeGradient(shaftTop, width: 1.4, rgba(200, 222, 255, 0.30), rgba(200, 222, 255, 0.08))
-            strokeGradient(shaftTip, width: 0.7, rgba(200, 222, 255, 0.30), rgba(200, 222, 255, 0.08))
-            strokeGradient(vane, width: 0.8, rgba(155, 233, 255, 0.06), rgba(155, 233, 255, 0.42))
+            // Soft grey light on the shaft and edges: the feathers read as dark glass, not neon.
+            strokeGradient(shaftTop, width: 1.4, rgba(205, 205, 210, 0.22), rgba(205, 205, 210, 0.06))
+            strokeGradient(shaftTip, width: 0.7, rgba(205, 205, 210, 0.22), rgba(205, 205, 210, 0.06))
+            strokeGradient(vane, width: 0.8, rgba(185, 185, 190, 0.04), rgba(185, 185, 190, 0.20))
         }
         return Sprite(image: ctx.makeImage()!, canvasSize: CGSize(width: cw, height: ch), pad: pad, length: L, width: w)
     }
@@ -483,9 +484,9 @@ struct IslandWingsLayer: View, Animatable {
                     c.opacity = Double(0.85 * detail)
                     let sprites = BirdWings.ResolvedSprites(FeatherSprites.dark, in: c)
                     for placement in pose { BirdWings.draw(placement, sprites, in: c) }
-                    c.fill(body, with: .linearGradient(Gradient(colors: [.black.opacity(0.55), Color(red: 30 / 255, green: 36 / 255, blue: 56 / 255).opacity(0.55)]),
+                    c.fill(body, with: .linearGradient(Gradient(colors: [.black.opacity(0.55), Color(red: 32 / 255, green: 32 / 255, blue: 35 / 255).opacity(0.55)]),
                                                        startPoint: .zero, endPoint: CGPoint(x: 0, y: 74)))
-                    c.stroke(body, with: .color(Plumage.wingLight.opacity(0.16)), lineWidth: 0.8)
+                    c.stroke(body, with: .color(.white.opacity(0.10)), lineWidth: 0.8)
                 }
                 .frame(width: BirdWings.width, height: BirdWings.canvasHeight)
             }
