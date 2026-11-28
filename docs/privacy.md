@@ -13,7 +13,7 @@ and each one is either essential to what you asked for or switched off until you
 | Clipboard history | The clipboard (skipping password managers, concealed items and the one-time codes Hoverbird copies) | `Application Support/Hoverbird/clipboard.json` and its images (owner-only) |
 | Notifications | Notification banners, through Accessibility | In memory |
 | Copy Text / Scan QR | The area of the screen you select, read with Apple's on-device Vision | The clipboard |
-| Copy OTP | A one-time code in a notification | The clipboard, marked concealed (clipboard histories skip it) and cleared after 90 seconds |
+| Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
 | Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays | In memory |
 | Cinema · Theater | The streaming site you open in it | Its own website data on this Mac, like a browser's: your sign-ins (kept until you use **Settings › Cinema › Sign out of all**; sign-ins a site would drop when Hoverbird quits are kept for 30 days only if you turn that on in Settings › Cinema), the Netflix profile you use there, and an encryption key for the site's stored data (`Application Support/Hoverbird/Theater/webcrypto.key`, owner-only — never the Keychain) |
@@ -24,8 +24,8 @@ and each one is either essential to what you asked for or switched off until you
 Hoverbird can also hide all its windows from screenshots and screen sharing (*Settings › Island*). With
 *Show on lock screen* on, the island shows only what's playing, timers and charging while your Mac is locked.
 
-Everything Hoverbird writes is readable only by you (owner-only files and folders). Other apps you run
-can still read your files, as with any app that isn't sandboxed — see [docs/security.md](security.md).
+Hoverbird's folders are readable only by you. Other apps you run can still read your files, as with any
+app that isn't sandboxed — see [docs/security.md](security.md).
 
 ## What uses the network
 
@@ -68,7 +68,6 @@ API keys you add in Settings are stored in the macOS Keychain and sent only to t
 | Location | Weather and the Wi-Fi network name |
 | Bluetooth | Accessory batteries |
 | Automation | Controlling Music and Spotify; Cinema's picture modes in Safari and Chrome-family browsers |
-| Full Disk Access *(optional)* | Only *Settings › Cinema › Reuse my browser sign-in*, which is off until you turn it on |
 
 You can grant only the ones for features you use; the rest of Hoverbird keeps working.
 

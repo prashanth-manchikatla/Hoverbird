@@ -30,9 +30,9 @@ from a signed tag on `main`. Nobody uploads a build by hand.
    gh attestation verify Hoverbird-1.2.3.zip -R prashanth-manchikatla/Hoverbird
    ```
 
-Never move or delete a published tag (the *Release tags* ruleset refuses it); release a new version
-instead. If a run fails before publishing, fix the cause on `main`, delete the unpublished tag and the
-draft release, and tag again.
+Never move or delete a published tag; release a new version instead. (The *Release tags* ruleset refuses
+both to everyone but the repository's admins.) If a run fails before publishing, fix the cause on `main`,
+then — as the admin — delete the unpublished tag and the draft release, and tag again.
 
 ## Signing tags
 
@@ -41,7 +41,8 @@ This repository's git config signs commits and tags with an SSH key
 `.github/allowed_signers`, and the same key is added to the maintainer's GitHub account as a *signing key*,
 so GitHub shows commits and tags as **Verified**.
 
-To set it up on another Mac, or to rotate the key:
+The key has no passphrase, so signing never asks for one; keep `~/.ssh` private. To set it up on another
+Mac, or to rotate the key:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C "Hoverbird signing" -f ~/.ssh/hoverbird_signing_ed25519

@@ -8,8 +8,7 @@ To report a problem, see [SECURITY.md](../SECURITY.md); for every file and netwo
 ## What's worth protecting
 
 - **The permissions you grant.** Accessibility can read and drive every app; Screen Recording sees your
-  screen; then Camera, Microphone, Automation (Apple Events), Calendars, Location — and Full Disk Access
-  if you turn on Cinema's *Reuse my browser sign-in*.
+  screen; then Camera, Microphone, Automation (Apple Events), Calendars and Location.
 - **What Hoverbird sees**: notifications (one-time codes included), clipboard history, notes, AI prompts
   and usage, the Theater's sign-ins, and — only if you turn on live limits — Claude Code's sign-in.
 
@@ -19,12 +18,15 @@ To report a problem, see [SECURITY.md](../SECURITY.md); for every file and netwo
   `DYLD_INSERT_LIBRARIES` and libraries that are neither Apple's nor Hoverbird's: another program can't
   run code inside Hoverbird and borrow its permissions. The entitlements list only the protected
   resources its features use (`Resources/Hoverbird.entitlements`). The build fails without it.
-- **No commands from other apps.** Hoverbird has no URL scheme, no XPC service and listens to no
-  distributed notification that makes it act (any app can post one). CI fails on leftover test hooks.
+- **No commands from other apps.** Hoverbird has no URL scheme or XPC service, and of the notifications
+  any app can post it follows only macOS's own (screen lock, Live Activities, media) — and it doesn't take
+  their word for it: the island leaves its lock-screen mode only once the login session says the Mac is
+  unlocked. CI fails on leftover test hooks.
 - **Administrator rights** are used for exactly two fixed commands (Awake's lid-closed mode:
   `pmset disablesleep 1 / 0`), each after you confirm macOS's password dialog.
 - **No shell.** Helper tools (`zip`, `shortcuts`, `screencapture`, `pmset`, `security`, `perl`) run
-  directly with argument lists; file names given to them can't become options.
+  directly with argument lists, and file names given to them can't become options. The one exception is
+  Awake's two fixed `pmset` commands, which go through macOS's administrator dialog.
 
 ### When you build it yourself
 
@@ -36,21 +38,21 @@ when you stop building Hoverbird.
 
 ## What Hoverbird stores
 
-Everything goes into `~/Library/Application Support/Hoverbird/` or Hoverbird's own website data, readable
-only by you (owner-only files and folders):
+Everything goes into `~/Library/Application Support/Hoverbird/` or Hoverbird's own website data and caches,
+whose folders are readable only by you:
 
 | What | Notes |
 |---|---|
-| Clipboard history | Never what password managers copy (they mark it concealed) or the one-time codes Hoverbird copies, which are also cleared from the clipboard after 90 seconds |
+| Clipboard history | Never what password managers copy (they mark it concealed), and never the one-time codes Hoverbird copies — whatever the setting — which also stay on this Mac (not Universal Clipboard) and are cleared from the clipboard after 90 seconds |
 | Notes | — |
 | Diagnostics | Only when you export them; your name, this Mac's name, Wi-Fi network, devices, e-mail addresses, phone numbers and long numbers are masked, and Notification Center appears only as structure |
 | Debug logs (`*-debug.txt`) | Only while a debug switch in `tuning.json` is on |
-| The Theater's website data | Your Theater sign-ins. Sign-ins copied from your browser stay in memory and are never written |
+| The Theater's website data | Your Theater sign-ins |
 | `Theater/webcrypto.key` | The key WebKit uses for keys that pages store (Netflix's) |
 | API keys | In the Keychain, on this Mac only |
 | Claude Code's sign-in | Never stored; read through `/usr/bin/security` only while live limits are on, never refreshed |
 
-**The limit:** owner-only files keep other accounts out, but any app you run can read your files —
+**The limit:** owner-only folders keep other accounts out, but any app you run can read your files —
 Hoverbird, like most Mac apps, isn't sandboxed. That's why the most sensitive things aren't written at
 all. The Keychain would protect them from other apps, but without an Apple Developer ID macOS ties
 Keychain items to each build, so every update would ask for your password; the WebCrypto key and the
@@ -60,23 +62,23 @@ clipboard history therefore live in files.
 
 The Theater is a full-screen browser without an address bar, signed in to your streaming services, so:
 
-- only the service's own pages and the sign-in pages it uses open inside it; a link you click to anywhere
-  else opens in your browser (which shows the address and has phishing protection), and nothing else
-  opens — not an ad's redirect, not a link into an app;
-- on a sign-in page, the note under the notch shows the page's address, and warns if it isn't secure;
+- only the pages of the service you opened there (not any other service's) and the sign-in pages services
+  use open inside it; on a course platform anyone can publish on, only the creator's own site. A link you
+  really click to anywhere else opens in your browser (which shows the address and has phishing
+  protection), a few at most; nothing else opens — not an ad's redirect, not a script's click, not a link
+  into an app;
+- on a sign-in page, the note under the notch shows the page's address — taken from the web view, which a
+  page can't fake — and warns if it isn't secure;
 - pages never get the camera, the microphone or your location;
-- *Reuse my browser sign-in* (off until you turn it on, needs Full Disk Access) copies only the
-  service's own cookies and local storage — never anything under a suffix shared by unrelated sites,
-  like `co.uk` or `gov.in` — and keeps them in memory;
 - *Keep sign-ins for 30 days* (off until you turn it on) keeps the sign-ins a site would end when
   Hoverbird quits;
 - a page that keeps crashing is reloaded at most three times a minute.
 
 ## Lock screen and screen sharing
 
-With *Show on lock screen* on, the island shows only what macOS's own lock screen shows — what's playing,
-timers, charging, and the recording and microphone indicators — and none of its tools; an open island
-closes when the Mac locks. *Hide Hoverbird from screenshots & screen sharing* covers every Hoverbird
+With *Show on lock screen* on, the island shows only what's playing (its title and the play buttons, no
+artwork), timers and focus, charging, and the recording and microphone indicators — none of its tools and
+nothing personal; an open island closes when the Mac locks, and the camera stops. *Hide Hoverbird from screenshots & screen sharing* covers every Hoverbird
 window. It's off by default, because people screenshot the island; turn it on before you share your
 screen if your notifications or clipboard might show.
 
@@ -101,3 +103,7 @@ screen if your notifications or clipboard might show.
 - **Live limits** use the sign-ins the CLI tools keep, against the same usage endpoints the tools
   themselves call. They're read-only and never stored, but may stop working when a provider changes them.
 - **The local signing identity** can sign code as Hoverbird for anyone who can read `.signing/`.
+- **The hardened runtime** refuses old-style virtual-camera plug-ins (DAL: older OBS, Camo, Snap Camera),
+  so those cameras don't appear in the mirror; cameras made as Camera Extensions do.
+- **Sign-ins that pass through another site** — company single sign-on, a bank's card check — don't open
+  inside the Theater. Use the service in your browser for those.

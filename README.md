@@ -252,7 +252,6 @@ Hoverbird asks only for what a feature needs, and every feature works on its own
 | Location | Weather, and the Wi-Fi network name |
 | Bluetooth | AirPods and accessory batteries |
 | Automation | Controlling Music and Spotify; Cinema's picture modes in Safari and Chrome-family browsers |
-| Full Disk Access *(optional)* | Only for *Settings › Cinema › Reuse my browser sign-in* (off unless you turn it on) |
 
 **Optional:** *AI Usage › Show live limits* reads the sign-in Claude Code already keeps in your Keychain,
 only after you turn it on. Read **[docs/privacy.md](docs/privacy.md)** for exactly what each feature touches,

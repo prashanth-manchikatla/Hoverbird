@@ -75,26 +75,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Hoverbird is signed with the hardened runtime**, with only the entitlements its features use. Before,
   any program on your Mac could start Hoverbird with an injected library and use Hoverbird's permissions
   (Accessibility, Screen Recording, Camera, Full Disk Access…). Everyone running 1.0.0-beta.1 should update.
-- The Theater, a browser without an address bar, now keeps to the streaming service: a link to another site
-  opens in your browser, an ad's redirect or a link into an app doesn't open at all, sign-in pages show their
-  address, and pages can't use the camera, the microphone or your location. A page that keeps crashing
-  is no longer reloaded forever.
+- The Theater, a browser without an address bar, now keeps to the service you opened in it: a link you
+  click to another site opens in your browser (a few at most), an ad's redirect, a script's click or a link
+  into an app doesn't open at all, sign-in pages show their real address, and pages can't use the camera,
+  the microphone or your location. A page that keeps crashing is no longer reloaded forever.
 - The Theater keeps sign-ins that sites end when Hoverbird quits only if you turn that on (*Settings ›
-  Cinema*); it used to keep them for 30 days, Amazon's included.
+  Cinema*); it used to keep them for 30 days, Amazon's included. If Prime Video signs you out of the
+  Theater after this update, sign in again and tick "Keep me signed in", or turn the setting on.
 - With *Show on lock screen* on, the whole island — clipboard, notifications, notes, AI prompts, Shortcuts,
   camera — worked over the lock screen. While your Mac is locked it now shows only what's playing, timers
-  and charging.
-- One-time codes copied with Copy OTP are marked concealed, so clipboard histories (Hoverbird's own
-  included) don't keep them, and they're cleared from the clipboard after 90 seconds. Open Link opens only
-  web and mail links.
+  and charging, and it trusts "unlocked" only when the login session agrees.
+- One-time codes copied with Copy OTP — and a copied notification that contains one — are marked
+  concealed, so clipboard histories don't keep them (Hoverbird's own never does), they stay on this Mac,
+  and they're cleared from the clipboard after 90 seconds. Open Link opens only web and mail links.
 - Exported diagnostics, which the bug form asks for, included notification text and, for Safari, your
-  recent page titles. They now mask your name, this Mac's name, your Wi-Fi network and devices, e-mail
-  addresses, phone numbers and long numbers, show Notification Center only as structure, and list only
-  the playing app's playback menus.
-- Everything Hoverbird writes is readable only by you, older files included.
+  recent page titles, and were also written at every launch. They're now written only when you export them,
+  mask your name, this Mac's name, your Wi-Fi network and devices, e-mail and IP addresses, phone numbers
+  and long numbers, show Notification Center only as structure, and list only the playing app's playback
+  menus.
+- Hoverbird's folders are readable only by you, and the files older versions left readable by others are
+  tightened.
 - Other apps can no longer make Hoverbird show permission prompts or write diagnostics (two distributed
   notifications it used to accept).
-- App Transport Security is back on; only `localhost` (the YouTube Music companion app) may use plain HTTP.
+- App Transport Security is back on; only local network names (the YouTube Music companion app on
+  `localhost`) may use plain HTTP, and `http://` artwork is fetched over HTTPS.
 - Shelf › Compress no longer reads a file name starting with "-" as an option of `zip`; running a shortcut
   through iPhone Mirroring stops typing as soon as another app takes focus; Awake's administrator commands
   are fixed strings; the weather request sends a coarser location.
@@ -103,7 +107,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a weekly check of vendored code, and pinned GitHub Actions. *Settings › About › Updates* tells you when a
   newer release exists.
 - Local signing identity: its keychain stays locked and off your search list except while `build.sh` signs,
-  and a build no longer falls back to ad-hoc signing when the identity can't sign.
+  a build no longer falls back to ad-hoc signing when the identity can't sign, and a build in a git
+  worktree uses the main checkout's identity.
+- The hardened runtime refuses old-style virtual-camera plug-ins (DAL: older OBS, Camo, Snap Camera), so
+  those cameras no longer appear in the mirror; Camera Extensions still do.
 
 ## [1.0.0-beta.1] — 2026-11-25
 
