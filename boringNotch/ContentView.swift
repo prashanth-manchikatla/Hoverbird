@@ -26,6 +26,8 @@ struct ContentView: View {
     @ObservedObject var hub = IslandActivityHub.shared
     @ObservedObject var proximity = ProximityMonitor.shared
     @ObservedObject var interactionLock = IslandInteractionLock.shared
+    /// Over the lock screen the island shows nothing personal (IslandLockScreen).
+    @ObservedObject var lockScreen = IslandLockScreen.shared
     @Default(.islandMotionStyle) var motionStyle
     @State private var pillWidth: CGFloat = 0
     @State private var hoverTask: Task<Void, Never>?
@@ -299,6 +301,10 @@ struct ContentView: View {
             if wingsShown { wingPill = closedPillSize }
         }
         .onChange(of: vm.notchState) { _, state in updateWings(for: state) }
+        // The Mac locked: close the island (and with it the camera mirror).
+        .onChange(of: lockScreen.isLocked) { _, locked in
+            if locked && vm.notchState == .open { vm.close() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .islandTopEdgeHit)) { note in
             guard vm.notchState == .closed, !coordinator.firstLaunch,
                   let uuid = note.object as? String,
@@ -495,6 +501,9 @@ struct ContentView: View {
             if vm.notchState == .open {
                 HStack(alignment: .top, spacing: 10) {
                     VStack {
+                        if lockScreen.isLocked {
+                            LockedIslandView(albumArtNamespace: albumArtNamespace)
+                        } else {
                         switch coordinator.currentView {
                         case .home:
                             NotchHomeView(albumArtNamespace: albumArtNamespace)
@@ -523,10 +532,11 @@ struct ContentView: View {
                         case .notes:
                             NotesTabView()
                         }
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     // Hoverbird: the mirror stays visible on every tab (Home shows its own).
-                    if vm.isCameraExpanded && coordinator.currentView != .home {
+                    if vm.isCameraExpanded && coordinator.currentView != .home && !lockScreen.isLocked {
                         CameraPreviewView(webcamManager: webcamManager)
                             .frame(width: 116, height: 116)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))

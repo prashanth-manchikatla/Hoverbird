@@ -344,9 +344,34 @@ final class NotificationMirror: ObservableObject {
         withAnimation(.smooth) { recent.removeAll { $0.appName.caseInsensitiveCompare(note.appName) == .orderedSame } }
     }
 
-    func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    /// Copies text. A one-time code is `concealed`: marked the way password managers mark what
+    /// they copy (nspasteboard.org), so clipboard histories — Hoverbird's own included — don't
+    /// keep it, and cleared from the clipboard after 90 seconds unless you've copied something else.
+    func copy(_ text: String, concealed: Bool = false) {
+        let pasteboard = NSPasteboard.general
+        Self.write(text, concealed: concealed, to: pasteboard)
+        guard concealed else { return }
+        let change = pasteboard.changeCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.concealedLifetime) {
+            if pasteboard.changeCount == change { pasteboard.clearContents() }
+        }
+    }
+
+    static let concealedLifetime: TimeInterval = 90
+    static let concealedTypes = [NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
+                                 NSPasteboard.PasteboardType("org.nspasteboard.TransientType")]
+
+    /// The markers are declared together with the text, so no clipboard reader ever sees the text
+    /// without them.
+    static func write(_ text: String, concealed: Bool, to pasteboard: NSPasteboard) {
+        guard concealed else {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            return
+        }
+        pasteboard.declareTypes(concealedTypes + [.string], owner: nil)
+        for type in concealedTypes { pasteboard.setData(Data(), forType: type) }
+        pasteboard.setString(text, forType: .string)
     }
 
     // MARK: Reading helpers
@@ -356,7 +381,9 @@ final class NotificationMirror: ObservableObject {
         let lower = text.lowercased()
         let hints = ["otp", "code", "verif", "passcode", "password", "pin", "one time", "one-time", "2fa", "login", "sign in", "authenticat"]
         guard hints.contains(where: { lower.contains($0) }),
-              let regex = try? NSRegularExpression(pattern: "(?<![\\d.,₹$*xX/-])\\d{4,8}(?![\\d.,/-])") else { return nil }
+              // Not part of a longer number: no digit, slash or dash right after, and no "." or ","
+              // followed by a digit (1234.56, 1,234) — a full stop or comma ending the sentence is fine.
+              let regex = try? NSRegularExpression(pattern: "(?<![\\d.,₹$*xX/-])\\d{4,8}(?![\\d/-]|[.,]\\d)") else { return nil }
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
             let code = String(text[range])
@@ -368,9 +395,16 @@ final class NotificationMirror: ObservableObject {
         return nil
     }
 
+    /// The first web or mail link in the text. Links into apps (shortcuts://, x-apple…) never
+    /// count: "Open Link" must not let a message run something on your Mac.
     static func firstLink(in text: String) -> URL? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
-        return detector.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))?.url
+        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            if let url = match.url, let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) {
+                return url
+            }
+        }
+        return nil
     }
 
     func focus(_ id: UUID?) { focusedID = id }

@@ -223,6 +223,8 @@ final class IslandActivityHub: ObservableObject {
         if !ai.workingAgents.isEmpty, Defaults[.aiWorkingInIsland] { live.append(.aiWorking) }
         if Defaults[.monitorInIsland] { live.append(.monitor) }
         if Defaults[.aiUsageInIsland], ai.snapshot.generated != .distantPast { live.append(.aiUsage) }
+        // Over the lock screen ("Show on lock screen"), nothing personal: see IslandLockScreen.
+        if IslandLockScreen.shared.isLocked { live = live.filter(IslandLockScreen.allowsWhileLocked) }
 
         let musicLive = MusicManager.shared.isPlaying || !MusicManager.shared.isPlayerIdle
         let awakeLive = AwakeManager.shared.isActive && Defaults[.awakeShowIndicator]

@@ -1569,7 +1569,7 @@ struct Advanced: View {
                     Text("Hide title bar")
                 }
                 Defaults.Toggle(key: .showOnLockScreen) {
-                    Text("Show notch on lock screen")
+                    Text("Show on lock screen — only what's playing, timers and charging")
                 }
                 Defaults.Toggle(key: .hideFromScreenRecording) {
                     Text("Hide from screen recording")

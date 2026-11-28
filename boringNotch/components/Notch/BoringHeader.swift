@@ -12,10 +12,12 @@ struct BoringHeader: View {
     @EnvironmentObject var vm: BoringViewModel
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @StateObject var tvm = ShelfStateViewModel.shared
+    /// Over the lock screen: no tabs and no tools (IslandLockScreen).
+    @ObservedObject var lockScreen = IslandLockScreen.shared
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if !tvm.isEmpty || coordinator.alwaysShowTabs {
+                if !lockScreen.isLocked && (!tvm.isEmpty || coordinator.alwaysShowTabs) {
                     TabSelectionView()
                 } else if vm.notchState == .open {
                     EmptyView()
@@ -40,7 +42,7 @@ struct BoringHeader: View {
                     if isHUDType(coordinator.sneakPeek.type) && coordinator.sneakPeek.show && Defaults[.showOpenNotchHUD] {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
-                    } else {
+                    } else if !lockScreen.isLocked {
                         // Hoverbird: Pin · Lock · Awake · Calendar · Camera (+ gear only if it fits) · Connectivity.
                         WindowsHeaderButton()
                         PinHeaderButton()

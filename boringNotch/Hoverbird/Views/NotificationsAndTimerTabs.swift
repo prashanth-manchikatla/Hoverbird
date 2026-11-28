@@ -796,7 +796,7 @@ private struct NotificationRow: View {
             Spacer(minLength: 4)
             if let code {
                 Button {
-                    NotificationMirror.shared.copy(code)
+                    NotificationMirror.shared.copy(code, concealed: true)
                     withAnimation(.smooth) { copied = true }
                 } label: {
                     HStack(spacing: 3) {
@@ -908,7 +908,7 @@ private struct NotificationDetail: View {
                     }
                     if let code {
                         PillButton(title: copied == code ? "Copied" : "Copy \(code)", symbol: "number", tint: .green) {
-                            mirror.copy(code)
+                            mirror.copy(code, concealed: true)
                             withAnimation(.smooth) { copied = code }
                         }
                     }

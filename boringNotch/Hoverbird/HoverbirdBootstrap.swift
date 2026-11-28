@@ -64,6 +64,8 @@ enum HoverbirdBootstrap {
 
         registerShortcuts()
         enableLaunchAtLoginOnce()
+        // Started while the Mac is locked (a login item can be): nothing personal over the lock screen.
+        IslandLockScreen.shared.setLocked(IslandLockScreen.screenIsLockedNow())
 
         // Lets a local script ask Hoverbird to show the system permission prompts.
         DistributedNotificationCenter.default().addObserver(

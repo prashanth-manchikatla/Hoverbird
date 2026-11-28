@@ -99,7 +99,7 @@ struct IslandAppearanceSettings: View {
                 Defaults.Toggle("Show volume & brightness in the island (replaces macOS HUD)", key: .hudReplacement)
                 Defaults.Toggle("Inline HUD (inside the pill, iPhone style)", key: .inlineHUD)
                 Defaults.Toggle("Track title peek on song change", key: .enableSneakPeek)
-                Defaults.Toggle("Show on lock screen", key: .showOnLockScreen)
+                Defaults.Toggle("Show on lock screen — only what's playing, timers and charging", key: .showOnLockScreen)
                 Defaults.Toggle("Hide the island from screenshots & screen sharing", key: .hideFromScreenRecording)
             } header: {
                 Text("Island behaviour")

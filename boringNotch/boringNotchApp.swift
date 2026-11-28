@@ -97,6 +97,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func onScreenLocked(_ notification: Notification) {
         isScreenLocked = true
+        // Hoverbird: over the lock screen the island shows nothing personal (IslandLockScreen).
+        IslandLockScreen.shared.setLocked(true)
         if !Defaults[.showOnLockScreen] {
             cleanupWindows()
         } else {
@@ -107,6 +109,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func onScreenUnlocked(_ notification: Notification) {
         isScreenLocked = false
+        IslandLockScreen.shared.setLocked(false)
         if !Defaults[.showOnLockScreen] {
             adjustWindowPosition(changeAlpha: true)
         } else {
