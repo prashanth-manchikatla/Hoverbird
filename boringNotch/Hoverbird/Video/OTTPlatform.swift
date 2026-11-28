@@ -188,15 +188,6 @@ enum OTTDetector {
         return out + ["disney.com", "bamgrid.com", "jio.com", "max.com", "hbomax.com"]
     }()
 
-    /// The sites of every platform, learning platforms included — where the Theater may go.
-    static let allDomains: [String] = {
-        var out = serviceDomains
-        for rule in rules where rule.education {
-            for host in hosts(of: rule) where !out.contains(host) { out.append(host) }
-        }
-        return out
-    }()
-
     /// The sites of the platform a page belongs to ("www.netflix.com" → ["netflix.com"]; a Prime
     /// Video page → primevideo.com and the Amazon stores it plays on). Nil for any other site.
     static func siteDomains(forHost host: String) -> [String]? {

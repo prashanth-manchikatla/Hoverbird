@@ -42,15 +42,46 @@ let theaterPolicyTests = TestSuite("TheaterPolicy", [
         expect(!TheaterPolicy.cookie(domain: ".bank.co.uk", isIn: ["amazon.co.uk"]))
         expect(!TheaterPolicy.cookie(domain: "", isIn: ["netflix.com"]))
     },
-    test("the service's pages and sign-in pages load in the Theater") {
-        let opened = url("https://www.netflix.com/watch/1")
-        expectEqual(TheaterPolicy.decide(url("https://www.netflix.com/login"), mainFrame: true, clicked: false, opened: opened), .allow)
-        expectEqual(TheaterPolicy.decide(url("https://www.amazon.in/ap/signin"), mainFrame: true, clicked: false, opened: opened), .allow)
-        expectEqual(TheaterPolicy.decide(url("https://accounts.google.com/o/oauth2"), mainFrame: true, clicked: false, opened: opened), .allow)
-        expectEqual(TheaterPolicy.decide(url("about:blank"), mainFrame: true, clicked: false, opened: opened), .allow)
+    test("the opened service's pages and sign-in pages load in the Theater") {
+        let netflix = url("https://www.netflix.com/watch/1")
+        expectEqual(TheaterPolicy.decide(url("https://www.netflix.com/login"), mainFrame: true, clicked: false, opened: netflix), .allow)
+        expectEqual(TheaterPolicy.decide(url("https://help.netflix.com/x"), mainFrame: true, clicked: false, opened: netflix), .allow)
+        expectEqual(TheaterPolicy.decide(url("https://accounts.google.com/o/oauth2"), mainFrame: true, clicked: false, opened: netflix), .allow)
+        expectEqual(TheaterPolicy.decide(url("https://accounts.youtube.com/accounts/SetSID"), mainFrame: true, clicked: false, opened: netflix), .allow)
+        expectEqual(TheaterPolicy.decide(url("about:blank"), mainFrame: true, clicked: false, opened: netflix), .allow)
+        let prime = url("https://www.primevideo.com/detail/x")
+        expectEqual(TheaterPolicy.decide(url("https://www.amazon.in/ap/signin"), mainFrame: true, clicked: false, opened: prime), .allow,
+                    "Prime Video signs in through Amazon")
+    },
+    test("another service's pages don't load in the Theater") {
+        let netflix = url("https://www.netflix.com/watch/1")
+        expectEqual(TheaterPolicy.decide(url("https://www.amazon.in/ap/signin"), mainFrame: true, clicked: false, opened: netflix), .block,
+                    "Amazon is Prime Video's, not Netflix's")
+        expectEqual(TheaterPolicy.decide(url("https://www.hotstar.com/in"), mainFrame: true, clicked: false, opened: netflix), .block)
+        expectEqual(TheaterPolicy.decide(url("https://anyone.teachable.com/login"), mainFrame: true, clicked: false, opened: netflix), .block,
+                    "a page anybody can publish")
+    },
+    test("on a shared course platform, only the creator's own site counts") {
+        let school = url("https://myschool.teachable.com/courses/1")
+        expectEqual(TheaterPolicy.decide(url("https://myschool.teachable.com/lecture/2"), mainFrame: true, clicked: false, opened: school), .allow)
+        expectEqual(TheaterPolicy.decide(url("https://evil.teachable.com/login"), mainFrame: true, clicked: false, opened: school), .block)
+        expectEqual(TheaterPolicy.decide(url("https://evil.thinkific.com/login"), mainFrame: true, clicked: false, opened: school), .block)
+        expectEqual(TheaterPolicy.cookieDomains(for: school), ["myschool.teachable.com"])
+        expectEqual(TheaterPolicy.cookieDomains(for: url("https://teachable.com/")), [], "the bare platform shares its cookies")
+    },
+    test("links you click open outside at most once every 2 seconds and 5 times a minute") {
+        var opens = TheaterPolicy.OutsideOpens()
+        let start = Date(timeIntervalSince1970: 2_000_000)
+        expect(opens.mayOpen(at: start))
+        expect(!opens.mayOpen(at: start + 1), "within 2 s")
+        for i in 1...4 { expect(opens.mayOpen(at: start + Double(i) * 3), "open \(i + 1)") }
+        expect(!opens.mayOpen(at: start + 15), "a 6th within the minute")
+        expect(opens.mayOpen(at: start + 61), "the minute is over")
     },
     test("other sites open in your browser only when you click; otherwise nothing opens") {
         let opened = url("https://www.hotstar.com/in")
+        expectEqual(TheaterPolicy.decide(url("https://www.jiohotstar.com/x"), mainFrame: true, clicked: false, opened: opened), .allow,
+                    "JioHotstar's other site")
         expectEqual(TheaterPolicy.decide(url("https://phish.example/login"), mainFrame: true, clicked: true, opened: opened), .openOutside)
         expectEqual(TheaterPolicy.decide(url("https://phish.example/login"), mainFrame: true, clicked: false, opened: opened), .block)
         expectEqual(TheaterPolicy.decide(url("http://www.netflix.com/"), mainFrame: true, clicked: false, opened: opened), .block,

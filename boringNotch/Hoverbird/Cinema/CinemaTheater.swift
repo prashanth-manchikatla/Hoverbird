@@ -96,6 +96,11 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var intendedURL: URL?
     /// Reloads after the page's renderer crashed (TheaterPolicy caps them).
     private var crashReloads = TheaterPolicy.CrashReloads()
+    /// Your last real click in the Theater: a page can call `link.click()`, but it can't fake this.
+    private var lastClick = Date.distantPast
+    private var clickMonitor: Any?
+    /// Pages opened in your browser (TheaterPolicy caps how fast, so a page can't flood it).
+    private var outsideOpens = TheaterPolicy.OutsideOpens()
     private var profilePickedAt = Date.distantPast
     private var keyMonitor: Any?
     /// Esc from anywhere while the Theater is what you see (another app may hold the keyboard).
@@ -232,8 +237,10 @@ final class CinemaTheater: NSObject, ObservableObject {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         globalKeyMonitor = nil
         globalClickMonitor = nil
+        clickMonitor = nil
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         keyMonitor = nil
@@ -364,24 +371,26 @@ final class CinemaTheater: NSObject, ObservableObject {
     pick.click();return 'picked '+id(pick);})('__WANTED__')
     """#
 
-    /// On a sign-in page: one note with the page's address (the Theater has no address bar).
+    /// On a sign-in page: one note with the page's address (the Theater has no address bar). The
+    /// address comes from the web view, never from the page's own script, which could lie about it.
     private func tipIfSigningIn(_ json: [String: Any]) {
-        guard (json["login"] as? Bool) == true, let page = (json["u"] as? String).flatMap(URL.init(string:)),
+        guard (json["login"] as? Bool) == true, let page = webView?.url,
               notedSignIn != page.path, let note, let screen = window?.screen ?? NSScreen.main else { return }
         notedSignIn = page.path
         let text = TheaterPolicy.signInNote(for: page)
         note.show(title: text.title, detail: text.detail, belowTop: screen.safeAreaInsets.top + 14, seconds: 8)
     }
 
-    /// TheaterPolicy's answer for a navigation; a link you click to another site opens in your browser.
+    /// TheaterPolicy's answer for a navigation. A link you really clicked (not one a script clicked)
+    /// to another site opens in your browser — a few at most, however often a page asks.
     private func policy(for action: WKNavigationAction, mainFrame: Bool) -> WKNavigationActionPolicy {
         let url = action.request.url
-        switch TheaterPolicy.decide(url, mainFrame: mainFrame, clicked: action.navigationType == .linkActivated,
-                                    opened: intendedURL) {
+        let clicked = action.navigationType == .linkActivated && Date().timeIntervalSince(lastClick) < 1
+        switch TheaterPolicy.decide(url, mainFrame: mainFrame, clicked: clicked, opened: intendedURL) {
         case .allow:
             return .allow
         case .openOutside:
-            if let url {
+            if let url, outsideOpens.mayOpen() {
                 NSWorkspace.shared.open(url)
                 if let note, let screen = window?.screen ?? NSScreen.main {
                     note.show(title: "Opened in your browser", detail: url.host ?? url.absoluteString,
@@ -390,6 +399,10 @@ final class CinemaTheater: NSObject, ObservableObject {
             }
             return .cancel
         case .block:
+            if mainFrame, let host = url?.host, let note, let screen = window?.screen ?? NSScreen.main {
+                note.show(title: "Stayed in the Theater", detail: "\(host) isn't part of this service",
+                          belowTop: screen.safeAreaInsets.top + 14, seconds: 3)
+            }
             return .cancel
         }
     }
@@ -518,6 +531,15 @@ final class CinemaTheater: NSObject, ObservableObject {
                 let theater = CinemaTheater.shared
                 if theater.isOpen, theater.isInFront() { theater.close() }
             }
+        }
+        // Your real clicks in the Theater (TheaterPolicy: only they may send a link to your browser).
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .otherMouseUp]) { event in
+            let windowNumber = event.windowNumber
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                if theater.isOpen, windowNumber == theater.window?.windowNumber { theater.lastClick = Date() }
+            }
+            return event
         }
         // While another app has the keyboard, macOS hands clicks in the top strip to that app's
         // menu bar (even under the Theater): catch a click on Leave Theater there too.
@@ -841,8 +863,11 @@ final class TheaterSignIns: NSObject, WKHTTPCookieStoreObserver {
         }
     }
 
-    /// Session cookies of streaming services (and Amazon's sign-in) → kept for 30 days.
+    /// Session cookies of streaming services (and Amazon's sign-in) → kept for 30 days, only while
+    /// Settings › Cinema › "Keep sign-ins for 30 days" is on (checked on every pass, so turning it
+    /// off takes effect at once).
     static func keep(in store: WKHTTPCookieStore) async {
+        guard Defaults[.theaterKeepSignIns] else { return }
         let until = Date().addingTimeInterval(30 * 24 * 3600)
         for cookie in await store.allCookies() where cookie.expiresDate == nil && isServiceDomain(cookie.domain) {
             guard var properties = cookie.properties else { continue }

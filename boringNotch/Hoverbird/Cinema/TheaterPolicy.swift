@@ -4,10 +4,11 @@
 //
 //  The rules that keep the Theater — a full-screen browser with no address bar, signed in to your
 //  streaming services — to those services:
-//   • A page replaces the Theater's page only when it belongs to a streaming or learning service
-//     Hoverbird knows, or to a sign-in page they use. A link you click to anywhere else opens in
-//     your browser, which shows the address and has its own phishing protection; anything else (an
-//     ad's redirect, a link into an app) doesn't open at all.
+//   • A page replaces the Theater's page only when it belongs to the service you opened there (not
+//     to any other service), or to a sign-in page services use. A link you really click to anywhere
+//     else opens in your browser, which shows the address and has its own phishing protection — a
+//     few at most, however often a page asks; anything else (an ad's redirect, a script's click, a
+//     link into an app) doesn't open at all.
 //   • Reusing a browser sign-in copies only the cookies of the service's own sites — never a whole
 //     public suffix such as co.uk or gov.in, which unrelated sites share.
 //   • Sign-in pages show their address under the notch, and a page whose renderer keeps crashing
@@ -35,9 +36,21 @@ enum TheaterPolicy {
 
     /// Sign-in pages services send you through (the services' own sites come from OTTDetector).
     static let signInHosts = [
-        "accounts.google.com", "appleid.apple.com", "idmsa.apple.com",
-        "login.microsoftonline.com", "login.live.com", "www.facebook.com", "m.facebook.com",
+        "accounts.google.com", "accounts.youtube.com", "consent.youtube.com", "consent.google.com",
+        "appleid.apple.com", "idmsa.apple.com", "login.microsoftonline.com", "login.live.com",
+        "www.facebook.com", "m.facebook.com",
+        // Services' own sign-in sites: Disney+, JioHotstar, Max.
+        "disney.com", "bamgrid.com", "jio.com", "max.com", "hbomax.com",
     ]
+
+    /// Platforms where unrelated people publish under one domain (myschool.teachable.com): only the
+    /// exact site you opened counts as the service, and no sign-in is copied from the platform.
+    static let sharedPlatforms = ["teachable.com", "thinkific.com", "kajabi.com", "mykajabi.com", "graphy.com",
+                                  "classplusapp.com", "learnyst.com", "spayee.com", "podia.com"]
+
+    static func isOnSharedPlatform(_ host: String) -> Bool {
+        Self.host(host, isIn: sharedPlatforms)
+    }
 
     /// Amazon's stores: Prime Video signs you in through the one for your country.
     static let amazonStores = [
@@ -53,14 +66,24 @@ enum TheaterPolicy {
         return domains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    /// The sites a page may move to inside the Theater, given the page Hoverbird opened: that
+    /// service's own sites — not every service's — the sign-in pages services use, and, for Prime
+    /// Video, Amazon's stores. On a shared platform, only the exact site you opened.
+    static func allowedHosts(opened: URL?) -> [String] {
+        var hosts = signInHosts
+        guard let openedHost = opened?.host?.lowercased(), !openedHost.isEmpty else { return hosts }
+        hosts.append(openedHost)
+        guard !isOnSharedPlatform(openedHost), let sites = OTTDetector.siteDomains(forHost: openedHost) else { return hosts }
+        let own = sites.filter { !isSharedSuffix($0) }
+        hosts += own
+        if own.contains("primevideo.com") || own.contains(where: { amazonStores.contains($0) }) { hosts += amazonStores }
+        return hosts
+    }
+
     /// A page with this host may replace the Theater's page.
     static func isAllowedHost(_ host: String?, opened: URL?) -> Bool {
         guard let host = host?.lowercased(), !host.isEmpty else { return false }
-        if let openedHost = opened?.host?.lowercased(), !openedHost.isEmpty,
-           host == openedHost || host.hasSuffix("." + openedHost) {
-            return true
-        }
-        return Self.host(host, isIn: OTTDetector.allDomains + signInHosts + amazonStores)
+        return Self.host(host, isIn: allowedHosts(opened: opened))
     }
 
     /// What to do with a navigation in the Theater.
@@ -104,6 +127,9 @@ enum TheaterPolicy {
     static func cookieDomains(for url: URL) -> [String] {
         guard let host = url.host?.lowercased(), !host.isEmpty,
               let domains = OTTDetector.siteDomains(forHost: host) else { return [] }
+        // A creator's own site on a shared platform: that site only, never the platform's others
+        // (and nothing for the bare platform, whose cookies every creator's site shares).
+        if isOnSharedPlatform(host) { return sharedPlatforms.contains(host) ? [] : [host] }
         return domains.filter { !isSharedSuffix($0) }
     }
 
@@ -123,6 +149,22 @@ enum TheaterPolicy {
             return ("Not a secure page: \(host)", "Don't type a password here")
         }
         return ("Signing in on \(host)", "Check that's your service · Tick “Keep me signed in” if it's offered")
+    }
+
+    // MARK: Opening things outside
+
+    /// Links you click to other sites open in your browser: at most one every 2 seconds and 5 a
+    /// minute, so a page can't flood your browser with tabs.
+    struct OutsideOpens {
+        private(set) var recent: [Date] = []
+
+        mutating func mayOpen(at now: Date = Date()) -> Bool {
+            recent.removeAll { now.timeIntervalSince($0) >= 60 }
+            if let last = recent.last, now.timeIntervalSince(last) < 2 { return false }
+            guard recent.count < 5 else { return false }
+            recent.append(now)
+            return true
+        }
     }
 
     // MARK: Crashes
