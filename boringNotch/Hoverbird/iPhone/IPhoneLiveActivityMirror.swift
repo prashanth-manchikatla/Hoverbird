@@ -15,6 +15,7 @@ import AppKit
 import ApplicationServices
 import Combine
 import Defaults
+import SystemConfiguration
 
 /// Optional, hand-tunable recognition rules: ~/Library/Application Support/Hoverbird/liveactivity-rules.json
 struct LiveActivityRules: Codable {
@@ -237,9 +238,19 @@ final class IPhoneLiveActivityMirror: ObservableObject {
     // MARK: - Diagnostics
 
     /// Writes every menu-bar extra (and its AX tree) to a text file — run this
-    /// while a Live Activity is visible to fine-tune recognition.
+    /// while a Live Activity is visible to fine-tune recognition. Personal details are masked
+    /// (DiagnosticsRedactor): the file is made to be attached to a bug report.
     func exportDiagnostics() -> URL {
-        var out = "Hoverbird menu-bar diagnostics — \(Date())\nAX trusted: \(AXIsProcessTrusted())\n\n"
+        let header = """
+        Hoverbird menu-bar diagnostics — \(Date())
+        AX trusted: \(AXIsProcessTrusted())
+        Personal details are masked: your name, this Mac's name, your Wi-Fi network and Bluetooth \
+        devices, e-mail addresses, phone numbers and long numbers. Notification Center's tree shows \
+        only its structure. Read it once before you share it.
+
+
+        """
+        var out = ""
         for app in NSWorkspace.shared.runningApplications {
             guard let id = app.bundleIdentifier else { continue }
             let appElement = AX.app(pid: app.processIdentifier)
@@ -284,6 +295,8 @@ final class IPhoneLiveActivityMirror: ObservableObject {
             let appElement = AX.app(pid: player.processIdentifier)
             for barItem in AX.elements(appElement, kAXMenuBarAttribute as String).flatMap({ AX.children($0) }) {
                 let menuTitle = AX.string(barItem, kAXTitleAttribute as String) ?? "?"
+                // Only playback menus: History, Bookmarks and the like are your own pages.
+                guard DiagnosticsRedactor.playbackMenus.contains(menuTitle) else { continue }
                 let items = AX.children(barItem).flatMap { AX.children($0) }.compactMap { item -> String? in
                     guard let t = AX.string(item, kAXTitleAttribute as String) else { return nil }
                     let enabled = (AX.attribute(item, kAXEnabledAttribute as String) as? Bool) ?? true
@@ -293,9 +306,25 @@ final class IPhoneLiveActivityMirror: ObservableObject {
             }
             out += "\n"
         }
-        out += "=== Notification Center tree\n" + NotificationMirror.shared.dumpTree()
+        out += "=== Notification Center tree (structure only)\n"
+            + DiagnosticsRedactor.structureOnly(NotificationMirror.shared.dumpTree())
+        let shared = header + DiagnosticsRedactor.redact(out, secrets: Self.personalStrings())
         let url = IslandPaths.appSupport.appendingPathComponent("diagnostics.txt")
-        try? out.write(to: url, atomically: true, encoding: .utf8)
+        IslandFiles.writePrivate(Data(shared.utf8), to: url)
         return url
+    }
+
+    /// What names you or your things, masked in the diagnostics: your full and account names (and
+    /// each part of your full name), this Mac's names, your Wi-Fi network, your Bluetooth devices.
+    private static func personalStrings() -> [String] {
+        var out = [NSFullUserName(), NSUserName()]
+        out += NSFullUserName().split(separator: " ").map(String.init)
+        if let name = SCDynamicStoreCopyComputerName(nil, nil) as String? { out.append(name) }
+        if let name = SCDynamicStoreCopyLocalHostName(nil) as String? { out.append(name) }
+        let net = ConnectivityMonitor.shared
+        if let ssid = net.wifi.ssid { out.append(ssid) }
+        out += net.bluetoothDevices.map(\.name)
+        out += BluetoothBatteryMonitor.shared.devices.map(\.name)
+        return out
     }
 }

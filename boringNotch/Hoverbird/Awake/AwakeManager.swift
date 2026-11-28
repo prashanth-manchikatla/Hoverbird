@@ -136,7 +136,7 @@ final class AwakeManager: ObservableObject {
         guard !isChangingLidMode else { return }
         isChangingLidMode = true
         defer { isChangingLidMode = false }
-        let ok = await Self.runPrivileged("/usr/bin/pmset -a disablesleep \(enabled ? 1 : 0)")
+        let ok = await Self.runPrivileged(enabled ? .keepAwakeWithLidClosed : .sleepWithLidClosed)
         if ok {
             lidClosedMode = enabled
             Defaults[.awakeLidSleepDisabledByUs] = enabled
@@ -159,7 +159,7 @@ final class AwakeManager: ObservableObject {
         alert.addButton(withTitle: "Keep It Off")
         if alert.runModal() == .alertFirstButtonReturn {
             Task {
-                if await Self.runPrivileged("/usr/bin/pmset -a disablesleep 0") {
+                if await Self.runPrivileged(.sleepWithLidClosed) {
                     Defaults[.awakeLidSleepDisabledByUs] = false
                 }
             }
@@ -171,7 +171,7 @@ final class AwakeManager: ObservableObject {
         releaseAssertion()
         if lidClosedMode || Defaults[.awakeLidSleepDisabledByUs] {
             // Synchronous: we're quitting. The password prompt appears if needed.
-            let script = NSAppleScript(source: "do shell script \"/usr/bin/pmset -a disablesleep 0\" with administrator privileges")
+            let script = NSAppleScript(source: PrivilegedCommand.sleepWithLidClosed.appleScript)
             var error: NSDictionary?
             if script?.executeAndReturnError(&error) != nil {
                 Defaults[.awakeLidSleepDisabledByUs] = false
@@ -219,9 +219,27 @@ final class AwakeManager: ObservableObject {
         lastEventDate = Date()
     }
 
-    private static func runPrivileged(_ command: String) async -> Bool {
+    /// The only commands Awake runs as administrator. Fixed strings: nothing from elsewhere can
+    /// ever reach a root shell.
+    enum PrivilegedCommand: CaseIterable {
+        /// pmset disablesleep 1: the Mac keeps running with the lid shut.
+        case keepAwakeWithLidClosed
+        /// pmset disablesleep 0: macOS's normal lid-close sleep.
+        case sleepWithLidClosed
+
+        var appleScript: String {
+            switch self {
+            case .keepAwakeWithLidClosed:
+                return "do shell script \"/usr/bin/pmset -a disablesleep 1\" with administrator privileges"
+            case .sleepWithLidClosed:
+                return "do shell script \"/usr/bin/pmset -a disablesleep 0\" with administrator privileges"
+            }
+        }
+    }
+
+    private static func runPrivileged(_ command: PrivilegedCommand) async -> Bool {
         do {
-            try await AppleScriptHelper.executeVoid("do shell script \"\(command)\" with administrator privileges")
+            try await AppleScriptHelper.executeVoid(command.appleScript)
             return true
         } catch {
             return false

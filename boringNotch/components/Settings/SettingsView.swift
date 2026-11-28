@@ -1572,7 +1572,7 @@ struct Advanced: View {
                     Text("Show on lock screen — only what's playing, timers and charging")
                 }
                 Defaults.Toggle(key: .hideFromScreenRecording) {
-                    Text("Hide from screen recording")
+                    Text("Hide Hoverbird from screenshots & screen sharing")
                 }
             } header: {
                 Text("Window Behavior")

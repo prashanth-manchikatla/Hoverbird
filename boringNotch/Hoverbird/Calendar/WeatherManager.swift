@@ -94,8 +94,8 @@ final class WeatherManager: NSObject, ObservableObject, CLLocationManagerDelegat
         let lat = location.coordinate.latitude, lon = location.coordinate.longitude
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         components.queryItems = [
-            .init(name: "latitude", value: String(format: "%.3f", lat)),
-            .init(name: "longitude", value: String(format: "%.3f", lon)),
+            .init(name: "latitude", value: String(format: "%.2f", lat)),
+            .init(name: "longitude", value: String(format: "%.2f", lon)),
             .init(name: "current", value: "temperature_2m,weather_code,is_day"),
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min"),
             .init(name: "timezone", value: "auto"),

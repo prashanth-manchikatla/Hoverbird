@@ -246,16 +246,36 @@ enum IPhoneMirroringRunner {
         app.activate()
         try? await Task.sleep(for: .milliseconds(alreadyUp ? 350 : 1800))
 
+        // Keystrokes go to whatever app is in front. The moment that isn't iPhone Mirroring any
+        // more (you clicked elsewhere, another app took focus), stop: nothing is typed anywhere else.
+        let lostFocus = Outcome.unavailable("iPhone Mirroring lost focus — stopped before typing into another app")
+        guard mirroringIsFront() else { return lostFocus }
         // Home Screen, then Spotlight (menu items if present, else ⌘1 / ⌘3).
         if !pressMenuItem(in: app, titled: "Home Screen") { keyStroke(0x12, flags: .maskCommand) }
         try? await Task.sleep(for: .milliseconds(700))
+        guard mirroringIsFront() else { return lostFocus }
         if !pressMenuItem(in: app, titled: "Spotlight") { keyStroke(0x14, flags: .maskCommand) }
         try? await Task.sleep(for: .milliseconds(900))
 
-        type(name)
+        guard await type(name) else { return lostFocus }
         try? await Task.sleep(for: .milliseconds(1300))
+        guard mirroringIsFront() else { return lostFocus }
         keyStroke(0x24) // Return runs the top result
         return .sent
+    }
+
+    /// iPhone Mirroring has the keyboard right now. Asked through Accessibility, which is always
+    /// current (NSWorkspace's front app only updates between run-loop turns).
+    static func mirroringIsFront() -> Bool {
+        let system = AXUIElementCreateSystemWide()
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleID
+        }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(value as! AXUIElement, &pid) == .success else { return false }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == bundleID
     }
 
     private static func windowReady(_ app: NSRunningApplication) -> Bool {
@@ -295,13 +315,16 @@ enum IPhoneMirroringRunner {
         }
     }
 
-    /// Types with real key codes (US layout) — iPhone Mirroring forwards physical keys.
-    private static func type(_ text: String) {
+    /// Types with real key codes (US layout) — iPhone Mirroring forwards physical keys. Returns false
+    /// (and stops) as soon as iPhone Mirroring isn't the app in front.
+    private static func type(_ text: String) async -> Bool {
         for character in text {
             guard let (key, shifted) = keyMap[character] else { continue }
+            guard mirroringIsFront() else { return false }
             keyStroke(key, flags: shifted ? .maskShift : [])
-            usleep(14_000)
+            try? await Task.sleep(for: .milliseconds(14))
         }
+        return true
     }
 
     private static let keyMap: [Character: (CGKeyCode, Bool)] = {

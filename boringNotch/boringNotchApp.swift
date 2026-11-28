@@ -289,6 +289,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Hoverbird: everything it writes is readable only by you (IslandFiles).
+        IslandFiles.makePrivate()
 
         NotificationCenter.default.addObserver(
             self,

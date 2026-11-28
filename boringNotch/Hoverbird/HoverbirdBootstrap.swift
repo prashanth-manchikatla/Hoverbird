@@ -66,29 +66,11 @@ enum HoverbirdBootstrap {
         enableLaunchAtLoginOnce()
         // Started while the Mac is locked (a login item can be): nothing personal over the lock screen.
         IslandLockScreen.shared.setLocked(IslandLockScreen.screenIsLockedNow())
-
-        // Lets a local script ask Hoverbird to show the system permission prompts.
-        DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("app.hoverbird.mac.requestPermissions"), object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated {
-                XPCHelperClient.shared.requestAccessibilityAuthorization()
-                XPCHelperClient.shared.startMonitoringAccessibilityAuthorization(every: 2)
-                _ = CGRequestScreenCaptureAccess()
-            }
-        }
-
-        // `hoverbird diagnostics`: lets a local script ask for a fresh diagnostics file
-        // (written to ~/Library/Application Support/Hoverbird/diagnostics.txt).
-        DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("app.hoverbird.mac.diagnostics"), object: nil, queue: .main
-        ) { _ in
-            Task { @MainActor in
-                await ScreenCapturePermission.probe()
-                IPhoneLiveActivityMirror.shared.refresh()
-                _ = IPhoneLiveActivityMirror.shared.exportDiagnostics()
-            }
-        }
+        // "Hide Hoverbird from screenshots & screen sharing" covers every Hoverbird window.
+        IslandScreenSharing.start()
+        // No commands from other apps: any app can post a distributed notification, so Hoverbird
+        // listens to none that make it do something (permission prompts and diagnostics are in
+        // Settings).
 
         // If a previous session left lid-close sleep disabled, offer to restore it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
