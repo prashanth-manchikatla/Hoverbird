@@ -60,6 +60,8 @@ final class NotificationMirror: ObservableObject {
     fileprivate static let ncBundleID = "com.apple.notificationcenterui"
     private var observer: AXObserver?
     fileprivate var appElement: AXUIElement?
+    /// Notification Center is attached (dumpTree returns its tree, not a note that it isn't).
+    var isAttached: Bool { appElement != nil }
     private var pid: pid_t = 0
     private var seenCenterIDs: Set<String> = []
     private var seenSignatures: [String: Date] = [:]
@@ -345,13 +347,15 @@ final class NotificationMirror: ObservableObject {
     }
 
     /// Copies text. A one-time code is `concealed`: marked the way password managers mark what
-    /// they copy (nspasteboard.org), so clipboard histories — Hoverbird's own included — don't
-    /// keep it, and cleared from the clipboard after 90 seconds unless you've copied something else.
+    /// they copy (nspasteboard.org), so clipboard histories don't keep it — Hoverbird's own never
+    /// does, whatever its settings — kept on this Mac (not Universal Clipboard), and cleared from
+    /// the clipboard after 90 seconds unless you've copied something else.
     func copy(_ text: String, concealed: Bool = false) {
         let pasteboard = NSPasteboard.general
         Self.write(text, concealed: concealed, to: pasteboard)
         guard concealed else { return }
         let change = pasteboard.changeCount
+        ClipboardManager.shared.skipConcealedChange(change)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.concealedLifetime) {
             if pasteboard.changeCount == change { pasteboard.clearContents() }
         }
@@ -361,15 +365,14 @@ final class NotificationMirror: ObservableObject {
     static let concealedTypes = [NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
                                  NSPasteboard.PasteboardType("org.nspasteboard.TransientType")]
 
-    /// The markers are declared together with the text, so no clipboard reader ever sees the text
-    /// without them.
+    /// The markers go in before the text, so no clipboard reader ever sees the text without them.
     static func write(_ text: String, concealed: Bool, to pasteboard: NSPasteboard) {
         guard concealed else {
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
             return
         }
-        pasteboard.declareTypes(concealedTypes + [.string], owner: nil)
+        pasteboard.prepareForNewContents(with: .currentHostOnly)
         for type in concealedTypes { pasteboard.setData(Data(), forType: type) }
         pasteboard.setString(text, forType: .string)
     }

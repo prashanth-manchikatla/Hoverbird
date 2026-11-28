@@ -211,9 +211,10 @@ class BoringViewModel: NSObject, ObservableObject {
         MusicManager.shared.forceUpdate()
     }
 
-    func close() {
+    /// `force`: close even while a share picker is open (Hoverbird: when the Mac locks).
+    func close(force: Bool = false) {
         // Do not close while a share picker or sharing service is active
-        if SharingStateManager.shared.preventNotchClose {
+        if SharingStateManager.shared.preventNotchClose && !force {
             return
         }
         if notchState != .closed {

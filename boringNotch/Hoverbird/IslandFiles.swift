@@ -2,26 +2,42 @@
 //  IslandFiles.swift
 //  Hoverbird
 //
-//  Everything Hoverbird writes is readable only by you: files 0600, folders 0700 (clipboard
-//  history and its images, notes, logs, diagnostics, the Theater's key and website data). That
-//  keeps it from other accounts on this Mac and from copies of the folder; apps running as you
-//  can still read your files, which is why the most sensitive things (one-time codes, passwords,
-//  notification text in diagnostics) aren't stored at all.
+//  Hoverbird's own data is readable only by you: its folders are 0700 — which protects everything
+//  in them, new files included — and its files 0600 (clipboard history and its images, notes,
+//  logs, diagnostics, the Shelf, caches, the Theater's key and website data). That keeps it from
+//  other accounts on this Mac and from copies of the folders; apps running as you can still read
+//  your files, which is why the most sensitive things (one-time codes, passwords, notification
+//  text in diagnostics) aren't stored at all. Files you make with Hoverbird (screenshots,
+//  recordings, photos, zips) keep macOS's usual permissions.
 //
 
 import Foundation
+import Defaults
+
+extension Defaults.Keys {
+    /// The build whose launch last tightened the folders (done once per build, in the background).
+    static let privateFilesBuild = Key<String>("privateFilesBuild", default: "")
+}
 
 enum IslandFiles {
-    /// Call first thing at launch: new files and folders get owner-only permissions (this also
-    /// covers helper tools Hoverbird starts), and ones written by older versions are tightened.
+    /// At launch: makes Hoverbird's folders owner-only, and the files older versions left readable
+    /// by others too — once per build, off the main thread (WebKit's data can be large).
     static func makePrivate() {
-        umask(0o077)
         let home = FileManager.default.homeDirectoryForCurrentUser
         let bundleID = Bundle.main.bundleIdentifier ?? "app.hoverbird.mac"
-        tighten(IslandPaths.appSupportPath)
-        for path in ["Library/HTTPStorages/\(bundleID)", "Library/HTTPStorages/\(bundleID).binarycookies",
-                     "Library/WebKit/\(bundleID)"] {
-            tighten(home.appendingPathComponent(path))
+        let roots = [IslandPaths.appSupportPath,
+                     home.appendingPathComponent("Library/Application Support/boringNotch"),   // the Shelf
+                     home.appendingPathComponent("Library/Caches/\(bundleID)"),
+                     home.appendingPathComponent("Library/HTTPStorages/\(bundleID)"),
+                     home.appendingPathComponent("Library/HTTPStorages/\(bundleID).binarycookies"),
+                     home.appendingPathComponent("Library/WebKit/\(bundleID)")]
+        // The folders themselves right away (cheap), so nothing written from now on is readable by others.
+        for root in roots { removeOthersAccess(root) }
+        let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "?"
+        guard Defaults[.privateFilesBuild] != build else { return }
+        DispatchQueue.global(qos: .utility).async {
+            for root in roots { tighten(root) }
+            DispatchQueue.main.async { Defaults[.privateFilesBuild] = build }
         }
     }
 
@@ -43,7 +59,7 @@ enum IslandFiles {
     }
 
     /// Drops group and everyone access and keeps yours as it is (0644 → 0600, 0755 → 0700).
-    private static func removeOthersAccess(_ url: URL) {
+    static func removeOthersAccess(_ url: URL) {
         guard let current = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int else { return }
         let tightened = current & 0o700
         if tightened != current {

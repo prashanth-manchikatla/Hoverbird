@@ -18,13 +18,44 @@ final class IslandLockScreen: ObservableObject {
     static let shared = IslandLockScreen()
 
     @Published private(set) var isLocked = false
+    private var sessionCheck: Timer?
 
     private init() {}
 
+    /// Any app can post macOS's "screen locked / unlocked" notifications, so they're only hints:
+    /// "locked" is believed at once (the safe way round), and the island unlocks only when the login
+    /// session itself says so — checked every 2 seconds while locked, which also undoes a fake
+    /// "locked" within 2 seconds.
     func setLocked(_ locked: Bool) {
+        if locked {
+            startSessionCheck()
+            apply(true)
+        } else if !Self.screenIsLockedNow() {
+            apply(false)
+        }
+    }
+
+    private func apply(_ locked: Bool) {
+        if !locked {
+            sessionCheck?.invalidate()
+            sessionCheck = nil
+        }
         guard locked != isLocked else { return }
         isLocked = locked
         IslandActivityHub.shared.recompute()
+    }
+
+    private func startSessionCheck() {
+        guard sessionCheck == nil else { return }
+        let timer = Timer(timeInterval: 2, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let lock = IslandLockScreen.shared
+                if lock.isLocked, !IslandLockScreen.screenIsLockedNow() { lock.apply(false) }
+            }
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        sessionCheck = timer
     }
 
     /// macOS's own answer, for the state at launch.
@@ -51,15 +82,30 @@ final class IslandLockScreen: ObservableObject {
     }
 }
 
-/// The open island while the Mac is locked: the player if something plays (macOS's lock screen
-/// shows the same), otherwise a short note.
+/// The open island while the Mac is locked: what's playing with previous / play-pause / next, as
+/// macOS's own lock screen shows it — no artwork (it can be a live picture of the playing window)
+/// and none of the player's other buttons — otherwise a short note.
 struct LockedIslandView: View {
     let albumArtNamespace: Namespace.ID
     @ObservedObject private var music = MusicManager.shared
 
     var body: some View {
         if music.hasActiveMedia {
-            MusicPlayerView(albumArtNamespace: albumArtNamespace)
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(music.songTitle).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(music.artistName).font(.system(size: 12, weight: .medium)).foregroundStyle(.gray).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button { music.previousTrack() } label: { Image(systemName: "backward.fill") }
+                Button { music.togglePlay() } label: { Image(systemName: music.isPlaying ? "pause.fill" : "play.fill") }
+                Button { music.nextTrack() } label: { Image(systemName: "forward.fill") }
+            }
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(.white)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill").font(.system(size: 15, weight: .semibold))

@@ -913,7 +913,9 @@ private struct NotificationDetail: View {
                         }
                     }
                     PillButton(title: copied == "text" ? "Copied" : "Copy", symbol: "doc.on.doc") {
-                        mirror.copy(note.title.isEmpty ? note.body : "\(note.title)\n\(note.body)")
+                        // A message with a one-time code in it is copied concealed too.
+                        let whole = note.title.isEmpty ? note.body : "\(note.title)\n\(note.body)"
+                        mirror.copy(whole, concealed: code != nil)
                         withAnimation(.smooth) { copied = "text" }
                     }
                     if let link {

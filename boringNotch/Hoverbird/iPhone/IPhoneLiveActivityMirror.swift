@@ -51,7 +51,6 @@ final class IPhoneLiveActivityMirror: ObservableObject {
     private var enabled = false
     private var rules = LiveActivityRules()
     private var rulesModified: Date?
-    private var didAutoExport = false
 
     private var rulesURL: URL { IslandPaths.appSupport.appendingPathComponent("liveactivity-rules.json") }
 
@@ -129,10 +128,6 @@ final class IPhoneLiveActivityMirror: ObservableObject {
     func refresh() {
         guard enabled else { return }
         reloadRulesIfNeeded()
-        if !didAutoExport {
-            didAutoExport = true
-            _ = exportDiagnostics()
-        }
         var found: [MirroredLiveActivity] = []
         var newElements: [String: AXUIElement] = [:]
         let hosts = Self.hostBundleIDs + (rules.hostBundleIDs ?? [])
@@ -306,8 +301,9 @@ final class IPhoneLiveActivityMirror: ObservableObject {
             }
             out += "\n"
         }
+        let tree = NotificationMirror.shared.dumpTree()
         out += "=== Notification Center tree (structure only)\n"
-            + DiagnosticsRedactor.structureOnly(NotificationMirror.shared.dumpTree())
+            + (NotificationMirror.shared.isAttached ? DiagnosticsRedactor.structureOnly(tree) : tree + "\n")
         let shared = header + DiagnosticsRedactor.redact(out, secrets: Self.personalStrings())
         let url = IslandPaths.appSupport.appendingPathComponent("diagnostics.txt")
         IslandFiles.writePrivate(Data(shared.utf8), to: url)

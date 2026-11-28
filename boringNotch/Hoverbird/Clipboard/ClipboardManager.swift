@@ -43,7 +43,15 @@ final class ClipboardManager: ObservableObject {
 
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var ownChangeCount: Int?
+    /// A copy Hoverbird made concealed (a one-time code): never kept, whatever the settings say.
+    private var concealedChangeCount: Int?
     private var timer: Timer?
+
+    /// Leave this clipboard change out of the history, even with "Ignore passwords and concealed
+    /// items" off (NotificationMirror.copy calls it for one-time codes).
+    func skipConcealedChange(_ changeCount: Int) {
+        concealedChangeCount = changeCount
+    }
     private var saveTask: Task<Void, Never>?
     private var keyMonitor: Any?
     private var lastCommandC: Date = .distantPast
@@ -103,6 +111,7 @@ final class ClipboardManager: ObservableObject {
         guard count != lastChangeCount else { return }
         lastChangeCount = count
         if let own = ownChangeCount, own == count { return }
+        if let concealed = concealedChangeCount, concealed == count { return }
         capture(from: pb)
     }
 

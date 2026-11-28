@@ -17,8 +17,9 @@ enum DiagnosticsRedactor {
     static let number = "‹number›"
     static let email = "‹email›"
 
-    /// The playing app's menus worth listing (the ones Hoverbird's media controls use).
-    static let playbackMenus: Set<String> = ["Controls", "Playback", "Play", "Video", "View", "Go", "Window"]
+    /// The playing app's menus worth listing (the ones Hoverbird's media controls use). Not Window:
+    /// it lists the open windows' titles, which for a browser are the pages you have open.
+    static let playbackMenus: Set<String> = ["Controls", "Playback", "Play", "Video", "View", "Go"]
 
     /// Masks `secrets` (exact strings, case-insensitive, longest first) and personal patterns.
     /// Element frames — `frame=(x,y wxh)` — are geometry and stay readable.
@@ -26,7 +27,7 @@ enum DiagnosticsRedactor {
         // Park the frames (a marker without digits) so the number rules don't touch them.
         let marker = "\u{1}\u{2}"
         var parked: [String] = []
-        var out = replacing(#"frame=\([^)]*\)"#, in: text.replacingOccurrences(of: marker, with: "")) { match in
+        var out = replacing(#"frame=\(-?\d+,-?\d+ \d+x\d+\)"#, in: text.replacingOccurrences(of: marker, with: "")) { match in
             parked.append(match)
             return marker
         }
@@ -36,7 +37,11 @@ enum DiagnosticsRedactor {
         }
         out = out.replacingOccurrences(of: #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, with: email,
                                        options: .regularExpression)
-        // Phone numbers (+91 98765 43210, (555) 123-4567) and any run of 4 or more digits.
+        // IP addresses (VPN and network menu extras), phone numbers (+91 98765 43210, (555) 123-4567)
+        // and any run of 4 or more digits.
+        out = out.replacingOccurrences(of: #"\b(?:\d{1,3}\.){3}\d{1,3}\b"#, with: number, options: .regularExpression)
+        out = out.replacingOccurrences(of: #"\b(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}\b"#, with: number,
+                                       options: .regularExpression)
         out = out.replacingOccurrences(of: #"\+?\(?\d[\d ()-]{6,}\d"#, with: number, options: .regularExpression)
         out = out.replacingOccurrences(of: #"\d{4,}"#, with: number, options: .regularExpression)
         // Put the frames back, in order (the replacements above never add or drop a marker).
@@ -52,8 +57,13 @@ enum DiagnosticsRedactor {
     /// identifier, frame and attribute names. Titles, descriptions, values and help text — where a
     /// notification's words are — are left out.
     static func structureOnly(_ dump: String) -> String {
-        dump.split(separator: "\n", omittingEmptySubsequences: false).map { raw -> String in
+        dump.split(separator: "\n", omittingEmptySubsequences: false).compactMap { raw -> String? in
             let line = String(raw)
+            // Only element lines (they start with a role: AXButton, AXGroup, "?"). A text value with a
+            // line break in it continues on the next lines — those are text, and are dropped.
+            let first = line.drop(while: { $0 == " " }).prefix(while: { $0 != " " })
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { return line }
+            guard first.hasPrefix("AX") || first == "?" || first == "[window]" else { return nil }
             let indent = String(line.prefix(while: { $0 == " " }))
             var rest = Substring(line.dropFirst(indent.count))
             let role = rest.prefix(while: { $0 != " " })

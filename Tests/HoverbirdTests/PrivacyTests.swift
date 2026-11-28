@@ -78,8 +78,20 @@ let diagnosticsRedactionTests = TestSuite("Diagnostics redaction", [
     },
     test("only the playing app's playback menus are listed") {
         expect(DiagnosticsRedactor.playbackMenus.contains("Controls"))
-        expect(!DiagnosticsRedactor.playbackMenus.contains("History"))
-        expect(!DiagnosticsRedactor.playbackMenus.contains("Bookmarks"))
+        for personal in ["History", "Bookmarks", "Window"] {
+            expect(!DiagnosticsRedactor.playbackMenus.contains(personal), personal)
+        }
+    },
+    test("a notification with a line break leaks nothing from its second line") {
+        let dump = "AXGroup subrole=AXNotificationCenterBanner desc=\"Messages, Mum, Code is\nZX81QK, don't share\" frame=(1,2 3x4)\n  AXButton title=\"Close\""
+        let out = DiagnosticsRedactor.structureOnly(dump)
+        for leaked in ["ZX81QK", "share", "Mum", "Close"] { expect(!out.contains(leaked), "\(leaked) in: \(out)") }
+        expect(out.contains("subrole=AXNotificationCenterBanner"), out)
+    },
+    test("IP addresses are masked; only real geometry escapes the number rule") {
+        let out = DiagnosticsRedactor.redact("tunnel 100.64.12.7 via fe80::1c2a:3bff:fe4d:5e6f · frame=(482913) frame=(0,38 1710x1074)", secrets: [])
+        for leaked in ["100.64.12.7", "fe80::1c2a", "482913"] { expect(!out.contains(leaked), "\(leaked) in: \(out)") }
+        expect(out.contains("frame=(0,38 1710x1074)"), out)
     },
 ])
 
@@ -140,6 +152,10 @@ let securityMiscTests = TestSuite("Security odds and ends", [
         expectEqual(AwakeManager.PrivilegedCommand.sleepWithLidClosed.appleScript,
                     "do shell script \"/usr/bin/pmset -a disablesleep 0\" with administrator privileges")
         expectEqual(AwakeManager.PrivilegedCommand.allCases.count, 2)
+    },
+    test("http artwork addresses are asked for over HTTPS") {
+        expectEqual(ImageService.secure(URL(string: "http://i.scdn.co/image/ab67616d")!).absoluteString, "https://i.scdn.co/image/ab67616d")
+        expectEqual(ImageService.secure(URL(string: "https://example.com/a.png")!).absoluteString, "https://example.com/a.png")
     },
     test("Open Link only opens web and mail links") {
         expectNil(NotificationMirror.firstLink(in: "Tap shortcuts://run-shortcut?name=Wipe now"))

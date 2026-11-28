@@ -301,9 +301,14 @@ struct ContentView: View {
             if wingsShown { wingPill = closedPillSize }
         }
         .onChange(of: vm.notchState) { _, state in updateWings(for: state) }
-        // The Mac locked: close the island (and with it the camera mirror).
+        // The Mac locked: close the island, even over a share sheet, and stop the camera.
         .onChange(of: lockScreen.isLocked) { _, locked in
-            if locked && vm.notchState == .open { vm.close() }
+            guard locked else { return }
+            if vm.notchState == .open { vm.close(force: true) }
+            if vm.isCameraExpanded {
+                webcamManager.stopSession()
+                vm.isCameraExpanded = false
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .islandTopEdgeHit)) { note in
             guard vm.notchState == .closed, !coordinator.firstLaunch,

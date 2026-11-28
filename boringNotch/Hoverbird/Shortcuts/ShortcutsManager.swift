@@ -251,10 +251,16 @@ enum IPhoneMirroringRunner {
         let lostFocus = Outcome.unavailable("iPhone Mirroring lost focus — stopped before typing into another app")
         guard mirroringIsFront() else { return lostFocus }
         // Home Screen, then Spotlight (menu items if present, else ⌘1 / ⌘3).
-        if !pressMenuItem(in: app, titled: "Home Screen") { keyStroke(0x12, flags: .maskCommand) }
+        if !pressMenuItem(in: app, titled: "Home Screen") {
+            guard mirroringIsFront() else { return lostFocus }
+            keyStroke(0x12, flags: .maskCommand)
+        }
         try? await Task.sleep(for: .milliseconds(700))
         guard mirroringIsFront() else { return lostFocus }
-        if !pressMenuItem(in: app, titled: "Spotlight") { keyStroke(0x14, flags: .maskCommand) }
+        if !pressMenuItem(in: app, titled: "Spotlight") {
+            guard mirroringIsFront() else { return lostFocus }
+            keyStroke(0x14, flags: .maskCommand)
+        }
         try? await Task.sleep(for: .milliseconds(900))
 
         guard await type(name) else { return lostFocus }
