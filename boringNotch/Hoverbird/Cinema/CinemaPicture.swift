@@ -14,12 +14,14 @@
 //  Streaming video is DRM-protected, so no other app can redraw it — but the page can
 //  scale its own <video> element with CSS. In the Theater that's Hoverbird's own page; in
 //  a Safari / Chrome-family tab the island asks the browser to run a small script there
-//  (`do JavaScript` / `execute javascript`, each needs "Allow JavaScript from Apple Events"
-//  once). The script stays in the page, follows the player when it re-sizes its video
-//  (controls, quality changes, next episode) and only acts while the page is full screen.
-//  Safari web apps (the Netflix app) and native apps (Prime Video) can't be reached by any
-//  other app — and their full screen stays below the notch anyway — so choosing Fill, Smart,
-//  Stretch or Zoom there moves the video into the Theater, where it applies.
+//  (`do JavaScript` / `execute javascript`). The script stays in the page, follows the player
+//  when it re-sizes its video (controls, quality changes, next episode) and only acts while the
+//  page is full screen.
+//  Browsers only run it with their hidden developer option "Allow JavaScript from Apple Events"
+//  (Safari asks for Touch ID or your password to turn it on), and most people never have it on —
+//  so when the browser says no, choosing a mode moves the video into the Theater instead, the
+//  same as for Safari web apps (the Netflix app) and native apps (Prime Video), which no other
+//  app can reach at all. No setting is ever needed.
 //
 
 import AppKit
@@ -64,6 +66,10 @@ final class CinemaPicture: ObservableObject {
     }
 
     @Published private(set) var status: Status = .idle
+    /// Browsers that said no to the page script this session (developer option off, or not
+    /// allowed to be controlled): their videos use the Theater, and nothing asks them again on
+    /// its own — only choosing a mode or "Apply now" tries once more.
+    @Published private(set) var scriptRefused: Set<String> = []
 
     private let queue = DispatchQueue(label: "app.hoverbird.cinema.picture", qos: .userInitiated)
     private var generation = 0
@@ -79,6 +85,12 @@ final class CinemaPicture: ObservableObject {
     var support: Support {
         if CinemaTheater.shared.isOpen { return .theater }
         guard let id = MusicManager.shared.bundleIdentifier, !id.isEmpty else { return .none }
+        // Apple TV+ is the one exception: Hoverbird's full screen (the Theater) and picture modes
+        // never engage it — it keeps its own full screen and Picture in Picture. Every other OTT
+        // works as normal.
+        if id.lowercased() == "com.apple.tv" || LiveVideoManager.shared.ottPlatform?.name == "Apple TV" {
+            return .none
+        }
         return Self.support(for: id)
     }
 
@@ -97,15 +109,18 @@ final class CinemaPicture: ObservableObject {
     func setMode(_ mode: CinemaPictureMode) {
         Defaults[.cinemaPictureMode] = mode
         if moveToTheaterIfNeeded() { return }
-        apply()
+        apply(chosen: true)
     }
 
     func nudgeZoom(by delta: Double) {
         let zoom = min(1.5, max(1.0, ((Defaults[.cinemaZoom] + delta) * 100).rounded() / 100))
         Defaults[.cinemaZoom] = zoom
         if moveToTheaterIfNeeded() { return }
-        apply()
+        apply(chosen: true)
     }
+
+    /// The browser playing the video refused the page script this session.
+    func refusesScript(_ browser: ScriptBrowser) -> Bool { scriptRefused.contains(browser.bundleID) }
 
     /// The Netflix web app and native apps can't be resized from outside (and stay below the
     /// notch): Fill, Smart, Stretch and Zoom move the video into the Theater, where they apply.
@@ -142,10 +157,12 @@ final class CinemaPicture: ObservableObject {
         if next != status { status = next }
     }
 
-    /// A video just went full screen: bring back the mode you picked last time.
+    /// A video just went full screen: bring back the mode you picked last time. Never for a
+    /// browser that already said no (it would only say no again), and never by opening the
+    /// Theater — that only happens when you choose a mode.
     func cinemaStarted() {
         guard Defaults[.cinemaPictureMode] != .fit || Defaults[.cinemaZoom] > 1.001,
-              case .script = support else { return }
+              case .script(let browser) = support, !refusesScript(browser) else { return }
         startTask?.cancel()
         startTask = Task { @MainActor [weak self] in
             // Let the full-screen animation finish so the page has its final size.
@@ -155,7 +172,9 @@ final class CinemaPicture: ObservableObject {
         }
     }
 
-    func apply() {
+    /// Applies the mode where the video plays. `chosen`: you just picked it (a mode, Zoom,
+    /// Apply now) — if the browser won't run the script, the video moves into the Theater.
+    func apply(chosen: Bool = false) {
         if CinemaTheater.shared.isOpen {
             applyInTheater()
             return
@@ -182,10 +201,22 @@ final class CinemaPicture: ObservableObject {
             let result = Self.run(source)
             Task { @MainActor [weak self] in
                 guard let self, generation == self.generation else { return }
-                self.status = Self.status(for: result, browser: browser, mode: mode)
+                let next = Self.status(for: result, browser: browser, mode: mode)
                 if IslandTuning.current.cinemaDebug == true {
                     IslandDebugLog.write("cinema-debug.txt", "picture \(mode.rawValue) zoom \(zoom) → \(result)")
                 }
+                switch next {
+                case .needsJavaScript, .needsAutomation: self.scriptRefused.insert(browser.bundleID)
+                default: if case .value = result { self.scriptRefused.remove(browser.bundleID) }
+                }
+                // You chose a mode the browser couldn't show (whatever it answered): the Theater
+                // shows it — same title, same second. (Fit at 100 % is what the browser shows already.)
+                if case .error = result, chosen, mode != .fit || zoom > 1.001, MusicManager.shared.hasActiveMedia {
+                    self.status = .opening
+                    CinemaTheater.shared.openForCurrentSource()
+                    return
+                }
+                self.status = next
             }
         }
     }
@@ -215,8 +246,10 @@ final class CinemaPicture: ObservableObject {
         }
     }
 
-    /// The address a browser or web app is showing (AXWebArea → AXURL).
-    nonisolated static func webAreaURL(pid: pid_t) -> URL? {
+    /// The address a browser or web app is showing (AXWebArea → AXURL): the main window's page,
+    /// or — when `domains` are given — the first window's page on one of them (the tab playing
+    /// JioHotstar even when another Safari window is in front).
+    nonisolated static func webAreaURL(pid: pid_t, preferring domains: [String] = []) -> URL? {
         // Never our own process: WebKit's views may only be read on the main thread.
         guard AXIsProcessTrusted(), pid != getpid() else { return nil }
         let app = AX.app(pid: pid)
@@ -225,20 +258,28 @@ final class CinemaPicture: ObservableObject {
             queue.append(value as! AXUIElement)
         }
         queue += AX.elements(app, kAXWindowsAttribute as String)
+        let hosts = domains.compactMap { $0.split(separator: "/").first.map { String($0).lowercased() } }
+        var first: URL?
         var index = 0
-        while index < queue.count, index < 400 {
+        while index < queue.count, index < 600 {
             let element = queue[index]
             index += 1
             if AX.role(element) == "AXWebArea" {
+                var url: URL?
                 if let value = AX.attribute(element, "AXURL") {
-                    if let url = value as? URL, url.scheme?.hasPrefix("http") == true { return url }
-                    if let text = value as? String, let url = URL(string: text), url.scheme?.hasPrefix("http") == true { return url }
+                    if let found = value as? URL { url = found }
+                    else if let text = value as? String { url = URL(string: text) }
+                }
+                if let url, url.scheme?.hasPrefix("http") == true {
+                    let host = url.host?.lowercased() ?? ""
+                    if hosts.isEmpty || hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
+                    if first == nil { first = url }
                 }
                 continue
             }
             queue += AX.children(element)
         }
-        return nil
+        return first
     }
 
     // MARK: Scripts

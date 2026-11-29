@@ -33,6 +33,7 @@ let suites: [TestSuite] = [
     concealedCopyTests,
     securityMiscTests,
     updateCheckerTests,
+    cinemaSignInReuseTests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

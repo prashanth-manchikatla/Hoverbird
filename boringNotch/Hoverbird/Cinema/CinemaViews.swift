@@ -21,19 +21,14 @@ struct CinemaCard: View {
     @Default(.cinemaZoom) private var zoom
     @State private var flash: String?
     @State private var flashTask: Task<Void, Never>?
-    @State private var showSteps = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if showSteps, let browser = blockedBrowser {
-                steps(for: browser)
-            } else {
-                header
-                modePicker
-                actionRow
-                Spacer(minLength: 0)
-                footer
-            }
+            header
+            modePicker
+            actionRow
+            Spacer(minLength: 0)
+            footer
         }
         .padding(10)
         .frame(width: 214, height: 128, alignment: .topLeading)
@@ -178,23 +173,25 @@ struct CinemaCard: View {
         switch picture.support {
         case .script(let browser):
             switch picture.status {
-            case .needsJavaScript:
-                Button { showSteps = true } label: {
-                    Text("\(browser.name): one setting needed ›").font(.system(size: 9.5)).foregroundStyle(.orange)
-                        .lineLimit(2).minimumScaleFactor(0.85)
-                }
-            case .needsAutomation:
-                Button { CinemaPicture.openAutomationSettings() } label: {
-                    Text("Allow control of \(browser.name) ›").font(.system(size: 9.5)).foregroundStyle(.orange)
-                        .lineLimit(2).minimumScaleFactor(0.85)
-                }
             case .working:
                 HStack(spacing: 5) {
                     ProgressView().controlSize(.mini)
                     note("Applying \(mode.rawValue)…")
                 }
+            case .opening:
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    note("Opening the Theater…")
+                }
+            case .needsJavaScript, .needsAutomation:
+                // The browser keeps its pages to itself: nothing to set — the Theater shows the modes.
+                note("Fill, Smart and Stretch play in the Theater")
             default:
-                note(CinemaPicture.statusText(picture.status, mode: mode, browser: browser.name))
+                if picture.refusesScript(browser), picture.status == .idle {
+                    note("Fill, Smart and Stretch play in the Theater")
+                } else {
+                    note(CinemaPicture.statusText(picture.status, mode: mode, browser: browser.name))
+                }
             }
         case .webApp, .app:
             switch picture.status {
@@ -221,26 +218,6 @@ struct CinemaCard: View {
             .minimumScaleFactor(0.85)
     }
 
-    private func steps(for browser: CinemaPicture.ScriptBrowser) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Let Hoverbird resize the video")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white)
-            Text(CinemaPicture.javaScriptSteps(browser))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.white.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                smallButton("Try again", id: "cinema.retry") {
-                    showSteps = false
-                    picture.apply()
-                }
-                smallButton("Close", id: "cinema.closeSteps") { showSteps = false }
-            }
-        }
-    }
-
     private func smallButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -262,11 +239,6 @@ struct CinemaCard: View {
         case .script, .theater, .webApp, .app: return true // web apps & apps: via the Theater
         case .none: return false
         }
-    }
-
-    private var blockedBrowser: CinemaPicture.ScriptBrowser? {
-        if case .needsJavaScript(let browser) = picture.status { return browser }
-        return nil
     }
 
     private var blockedText: String {
@@ -344,13 +316,6 @@ enum CinemaTime {
 // MARK: - Shared texts
 
 extension CinemaPicture {
-    static func javaScriptSteps(_ browser: ScriptBrowser) -> String {
-        if browser.isSafari {
-            return "Safari › Settings › Advanced: turn on “Show features for web developers”. Then Settings › Developer: turn on “Allow JavaScript from Apple Events”."
-        }
-        return "In \(browser.name): View › Developer › Allow JavaScript from Apple Events."
-    }
-
     static func statusText(_ status: Status, mode: CinemaPictureMode, browser: String) -> String {
         switch status {
         case .idle: return mode == .fit ? "Fill or Stretch to use the whole screen" : "\(mode.rawValue) turns on in full screen"
@@ -359,15 +324,8 @@ extension CinemaPicture {
         case .applied(let text): return text
         case .notFullScreen: return "\(mode.rawValue) turns on in full screen"
         case .noVideo: return "No video found in \(browser)"
-        case .needsJavaScript(let b): return "\(b.name): turn on Allow JavaScript from Apple Events"
-        case .needsAutomation(let b): return "Allow Hoverbird to control \(b.name) (Privacy › Automation)"
+        case .needsJavaScript(let b), .needsAutomation(let b): return "\(b.name) keeps its pages to itself — the modes open the Theater"
         case .failed(let message): return message
-        }
-    }
-
-    static func openAutomationSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-            NSWorkspace.shared.open(url)
         }
     }
 }
@@ -377,8 +335,16 @@ extension CinemaPicture {
 struct CinemaSettingsView: View {
     @Default(.cinemaPictureMode) private var mode
     @Default(.cinemaZoom) private var zoom
+    @Default(.theaterReuseSafariSignIn) private var reuseSignIn
     @ObservedObject private var picture = CinemaPicture.shared
     @State private var signedOut = false
+    @State private var safariReadable = true
+
+    static func openFullDiskAccess() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     var body: some View {
         Form {
@@ -399,6 +365,18 @@ struct CinemaSettingsView: View {
                     Spacer()
                     Button("Netflix") { CinemaTheater.shared.open(url: URL(string: "https://www.netflix.com/browse")!) }
                     Button("Prime Video") { CinemaTheater.shared.open(url: URL(string: "https://www.primevideo.com")!) }
+                    Button("JioHotstar") { CinemaTheater.shared.open(url: URL(string: "https://www.hotstar.com/in/home")!) }
+                }
+                Defaults.Toggle("Reuse my browser sign-in — no extra login or device", key: .theaterReuseSafariSignIn)
+                if reuseSignIn, !safariReadable {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill").foregroundStyle(.orange)
+                        Text("Give Hoverbird Full Disk Access so it can read your Safari sign-in.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Settings") { CinemaSettingsView.openFullDiskAccess() }
+                        Button("Re-check") { safariReadable = BrowserSignIn.canReadSafari() }
+                    }
                 }
                 HStack {
                     Text("Sign-ins are kept in Hoverbird's own website data")
@@ -413,7 +391,7 @@ struct CinemaSettingsView: View {
             } header: {
                 Text("Theater — the whole 1.54:1 screen")
             } footer: {
-                Text("macOS keeps every full-screen app (Safari, the Netflix web app, Prime Video) below the notch, in a 16:10 area. The Theater is Hoverbird's own window over the whole display, beside the notch too, like VLC's full screen: menu bar and Dock hidden, the service's website inside. Sign in once and tick “Keep me signed in” if the site offers it — the Theater then stays signed in, and it never asks for your Mac's password. Some sites (Amazon for Prime Video) end a sign-in without that tick when Hoverbird quits; the 30-day option keeps those too, in Hoverbird's website data, where other apps on your Mac can read them. Only the service's own pages and its sign-in pages open inside the Theater; a link to another site opens in your browser, and pages can't use your camera or microphone. From the island, “Full 1.54:1” (or Fill, Smart, Stretch while the Netflix app plays) moves what's playing into it. A changes the picture; Esc or ⌘W leaves; ⌘[ goes back.")
+                Text("macOS keeps every full-screen app (Safari, the Netflix web app, Prime Video) below the notch, in a 16:10 area. The Theater is Hoverbird's own window over the whole display, beside the notch too, like VLC's full screen: menu bar and Dock hidden, the service's website inside. From the island, “Full 1.54:1” or Fill, Smart and Stretch move what's playing into it, at the same second. A changes the picture; Esc or ⌘W leaves; ⌘[ goes back.\n\nThe Theater is a separate browser, so a service would normally ask you to sign in again there — and count it as another device on your plan (JioHotstar's Super plan allows only two logins at once). With “Reuse my browser sign-in” on (it's off until you turn it on, and needs Full Disk Access once), the Theater reuses the sign-in you already have in Safari — the cookies of that service's own sites and, for sites that keep their playback token in the page (JioHotstar), that too; for Prime Video that includes your Amazon sign-in — so it's the same browser and the same device, no extra login. Those copies stay in memory while the Theater is open and are never written to disk; Hoverbird never changes your browser and never asks for your Mac's password. Reusing a Chrome or Brave sign-in is coming next.\n\nWithout it, the Theater signs in on its own (JioHotstar: scan its QR code with your iPhone's Camera, no OTP) — tick “Keep me signed in” if the site offers it. Some sites (Amazon for Prime Video) end a sign-in without that tick when Hoverbird quits; the 30-day option keeps those too, in Hoverbird's website data, where other apps on your Mac can read them. Only the service's own pages and its sign-in pages open inside the Theater; a link to another site opens in your browser, and pages can't use your camera, microphone or location.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -437,17 +415,22 @@ struct CinemaSettingsView: View {
             } header: {
                 Text("Picture — Fit, Fill, Smart, Stretch")
             } footer: {
-                Text("In the Theater the screen is 1.54:1, so a 16:9 show can only cover it by trimming or stretching. Fit keeps the whole picture (thin bars above and below, the notch sits in the top bar). Fill zooms ×1.16 and trims about 7 % from each side. Smart (the default) splits the difference: about 4 % trimmed from each side and 8 % taller. Stretch trims nothing and makes it 16 % taller. With Fill, Smart and Stretch the notch covers a little of the top centre, as in VLC. Wide movies (2.39:1): try Fit with Zoom 120–130 %.\n\nThe picture modes also work in a Safari or Brave/Chrome tab in normal full screen (16:10, below the notch) after you turn on “Allow JavaScript from Apple Events” once (Safari › Settings › Developer; Brave/Chrome › View › Developer). The Netflix web app and the Prime Video app can't be resized by other apps: choosing a mode there moves the video into the Theater.")
+                Text("In the Theater the screen is 1.54:1, so a 16:9 show can only cover it by trimming or stretching. Fit keeps the whole picture (thin bars above and below, the notch sits in the top bar). Fill zooms ×1.16 and trims about 7 % from each side. Smart (the default) splits the difference: about 4 % trimmed from each side and 8 % taller. Stretch trims nothing and makes it 16 % taller. With Fill, Smart and Stretch the notch covers a little of the top centre, as in VLC. Wide movies (2.39:1): try Fit with Zoom 120–130 %.\n\nNothing needs to be set up. Playing in Safari, Brave or Chrome (JioHotstar, Netflix…), the Netflix web app or the Prime Video app, choosing Fill, Smart or Stretch moves the video into the Theater. Only if you'd rather keep a browser's own full screen (16:10, below the notch): a hidden developer option lets Hoverbird resize the video inside the browser — Safari › Settings… › Advanced › “Show features for web developers”, then the Developer tab › “Allow JavaScript from Apple Events” (Safari asks for Touch ID or your password once); Brave/Chrome › View › Developer › Allow JavaScript from Apple Events. Then press Apply now.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Cinema")
+        .task { safariReadable = BrowserSignIn.canReadSafari() }
     }
 
     private var statusLine: String {
         switch picture.support {
-        case .script(let browser): return CinemaPicture.statusText(picture.status, mode: mode, browser: browser.name)
+        case .script(let browser):
+            if picture.refusesScript(browser), picture.status == .idle {
+                return "\(browser.name) keeps its pages to itself — the modes open the Theater"
+            }
+            return CinemaPicture.statusText(picture.status, mode: mode, browser: browser.name)
         case .theater: return CinemaPicture.statusText(picture.status, mode: mode, browser: "the Theater")
         case .webApp(let name), .app(let name): return "\(name) can't be resized from outside — modes open the Theater"
         case .none: return "Nothing is playing"

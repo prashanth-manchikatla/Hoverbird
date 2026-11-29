@@ -34,6 +34,9 @@ extension Defaults.Keys {
     static let theaterNetflixProfile = Key<String>("theaterNetflixProfile", default: "")
     /// The Theater's website data was reset once for its own WebCrypto key (TheaterCryptoKey).
     static let theaterOwnCryptoKey = Key<Bool>("theaterOwnCryptoKey", default: false)
+    /// Watching an OTT in Safari: move that Safari tab off the movie while the Theater plays it, so
+    /// only one copy plays; put the tab back when the Theater closes.
+    static let theaterMoveSafariTab = Key<Bool>("theaterMoveSafariTab", default: true)
 }
 
 /// Sites keep encryption keys in their page database (Netflix keeps its playback security keys
@@ -72,11 +75,16 @@ final class CinemaTheater: NSObject, ObservableObject {
     static let shared = CinemaTheater()
 
     @Published private(set) var isOpen = false
+    /// Playing in the small floating window, not the full screen.
+    @Published private(set) var isPiP = false
     /// The service on screen (from the address), shown in the island.
     @Published private(set) var platform: OTTPlatform?
 
     private var window: TheaterWindow?
     private var webView: WKWebView?
+    private var container: TheaterContainer?
+    private var pipWindow: TheaterPiPWindow?
+    private var pipContainer: TheaterPiPContainer?
     private var note: TheaterNote?
     private var pageTimer: Timer?
     /// What the note last described.
@@ -87,10 +95,16 @@ final class CinemaTheater: NSObject, ObservableObject {
     /// Moved here from something that was playing: start the feature once it's ready.
     private var resumeOnLoad = false
     private var resumeUntil = Date.distantPast
+    /// Moved here at this second, from a page that can't start there by its address (JioHotstar…):
+    /// the feature is put there once it's loaded. A few tries, in case the player first jumps to its
+    /// own "continue watching" spot.
+    private var resumePosition: TimeInterval?
+    private var resumeSeeks = 0
+    private var resumeSeekedAt = Date.distantPast
     /// The sign-in tip was shown for this page.
     private var notedSignIn: String?
     /// The way out, always: shown beside the notch when the Theater opens and when the pointer moves.
-    private var leaveButton: TheaterLeaveButton?
+    private var controlBar: TheaterControlBar?
     private var lastEscape = Date.distantPast
     /// What you opened (Netflix's "Who's watching?" can send you Home instead).
     private var intendedURL: URL?
@@ -102,6 +116,17 @@ final class CinemaTheater: NSObject, ObservableObject {
     /// Pages opened in your browser (TheaterPolicy caps how fast, so a page can't flood it).
     private var outsideOpens = TheaterPolicy.OutsideOpens()
     private var profilePickedAt = Date.distantPast
+    /// A sign-in was on screen: once it's done, go on to what you opened (one time).
+    private var signInSeen = false
+    private var returnedAfterSignIn = false
+    /// This open's navigation: a sign-in read that finishes after a newer open is dropped.
+    private var currentLoadToken = UUID()
+    /// The browser you were watching in — whose sign-in the Theater reuses.
+    private var sourceBundleID: String?
+    /// Set by openForCurrentSource before it works out the address, read by open(url:).
+    private var pendingSourceBundleID: String?
+    /// This Theater session is using your browser's sign-in (no separate login happened).
+    @Published private(set) var reusedSafariSignIn = false
     private var keyMonitor: Any?
     /// Esc from anywhere while the Theater is what you see (another app may hold the keyboard).
     private var globalKeyMonitor: Any?
@@ -110,6 +135,22 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var activeObserver: Any?
     private var resignObserver: Any?
     private var previousApp: NSRunningApplication?
+    /// The Safari tab moved off the movie for a single playback (put back when the Theater closes).
+    private var savedSafariTab: SafariControl.MovedTab?
+    /// Brings the film back to the full Theater when you switch back to the OTT in its own app.
+    private var sourceReturnObserver: Any?
+    /// Pulls the mini player off the pinned overlay space the instant the screen locks, and puts it
+    /// back only on a CGSession-confirmed unlock — so the film is never shown on the lock screen.
+    /// IslandLockScreen is the truth (a spoofed "unlocked" can't move it), which is why there's no
+    /// com.apple.screenIsUnlocked observer here any more.
+    private var lockCancellable: AnyCancellable?
+    /// Fast user switching and display sleep (NSWorkspace) — hide the mini while another session or a
+    /// dark display is composited over this one, restore it after.
+    private var protectedStateObservers: [NSObjectProtocol] = []
+    /// The screensaver starting / stopping (DistributedNotificationCenter) — same hide/restore.
+    private var screensaverObservers: [NSObjectProtocol] = []
+    /// The screen is locked — never pin a movie onto the SkyLight overlay space while it is.
+    private static var screenLocked = false
 
     /// Above the menu bar: at normal level macOS covers the strip beside the notch with black
     /// (as in normal full screen). The island (mainMenu + 3) stays above the Theater.
@@ -121,8 +162,13 @@ final class CinemaTheater: NSObject, ObservableObject {
 
     /// Moves what's playing (Safari tab, Netflix web app, Prime Video app…) into the Theater.
     func openForCurrentSource() {
+        cineLog("openForCurrentSource called")
         let music = MusicManager.shared
         let id = music.bundleIdentifier ?? ""
+        // Apple TV+ is excluded — Hoverbird's full screen works for every OTT except Apple TV+.
+        if id.lowercased() == "com.apple.tv" || LiveVideoManager.shared.ottPlatform?.name == "Apple TV" { return }
+        // The browser you're watching in, so the Theater reuses that browser's sign-in.
+        pendingSourceBundleID = id.isEmpty ? nil : id
         let pid = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier
         // Apps have no address to hand over; Prime Video's app names the title it plays, and its
         // website resumes that title at a given second (the same link its own "Resume" uses).
@@ -134,10 +180,15 @@ final class CinemaTheater: NSObject, ObservableObject {
         // Netflix: the title Hoverbird already follows (its id + your second) — no need to read the
         // web app's address, which a full-screen web app on another Space doesn't always give.
         let known = CinemaNowPlaying.shared.netflixWatchURL(for: id, position: position)
-        if wasPlaying { music.pause() }
+        // The service's own tab (a JioHotstar tab even when another Safari window is in front).
+        let domains = OTTDetector.domains(forPlatformNamed: LiveVideoManager.shared.ottPlatform?.name)
+        // Pause the OTT in its own app/tab so it never plays in parallel with the Theater — only one
+        // of them runs at a time. (Resumed when you close the mini player.)
+        if !id.isEmpty { music.pause() }
         Task.detached(priority: .userInitiated) {
             // Browsers and web apps show the page's address through Accessibility.
-            let url = known ?? pid.flatMap { CinemaPicture.webAreaURL(pid: $0) }.map { Self.startingAt($0, seconds: position) } ?? fallback
+            let page = pid.flatMap { CinemaPicture.webAreaURL(pid: $0, preferring: domains) }.map(Self.withoutSignInMark)
+            let url = known ?? page.map { Self.startingAt($0, seconds: position) } ?? fallback
             await MainActor.run {
                 guard let url else {
                     CinemaPicture.shared.theaterFailed("Couldn't find the page to open in the Theater")
@@ -146,12 +197,31 @@ final class CinemaTheater: NSObject, ObservableObject {
                 let theater = CinemaTheater.shared
                 theater.resumeOnLoad = wasPlaying
                 theater.resumeUntil = Date().addingTimeInterval(60)
+                // Pages that can't be told the second in their address (JioHotstar…) are moved there.
+                theater.resumePosition = position >= 5 && !Self.startsAtTime(url) ? position : nil
+                theater.resumeSeeks = 0
                 theater.open(url: url)
             }
         }
     }
 
+    /// The address says where to start (Netflix's and Prime Video's `t=`).
+    nonisolated static func startsAtTime(_ url: URL) -> Bool {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "t" } == true
+    }
+
+    /// A sign-in box left open in the address (JioHotstar's `#mp-login`) isn't part of the page.
+    nonisolated static func withoutSignInMark(_ url: URL) -> URL {
+        guard let fragment = url.fragment, fragment.lowercased().contains("login"),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.fragment = nil
+        return components.url ?? url
+    }
+
     func open(url: URL) {
+        cineLog("open(url host:\(url.host ?? "?")) called")
+        // Apple TV+ keeps its own full screen — never move it into the Theater.
+        if Self.platform(for: url).name == "Apple TV" { return }
         // Pages saved before the Theater had its own WebCrypto key (see TheaterCryptoKey) hold
         // keys locked with the old Keychain one: clear them once — sign-ins (cookies) stay.
         if !Defaults[.theaterOwnCryptoKey] {
@@ -174,7 +244,13 @@ final class CinemaTheater: NSObject, ObservableObject {
         intendedURL = url
         notedPicture = nil
         notedSignIn = nil
+        signInSeen = false
+        returnedAfterSignIn = false
+        currentLoadToken = UUID()
+        sourceBundleID = pendingSourceBundleID
+        pendingSourceBundleID = nil
         TheaterSignIns.shared.start()
+        moveSafariTabOffIfNeeded(for: url)
         if let webView {
             load(url, in: webView)
             show()
@@ -183,7 +259,10 @@ final class CinemaTheater: NSObject, ObservableObject {
 
         let screen = Self.targetScreen()
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
+        // Sign-ins copied from your browser stay in memory (a non-persistent store): they're never
+        // written to Hoverbird's website data, which other apps could read. Without reuse, the Theater
+        // keeps its own sign-ins like a browser does (Settings › Cinema › Sign out of all).
+        config.websiteDataStore = Defaults[.theaterReuseSafariSignIn] ? .nonPersistent() : .default()
         config.mediaTypesRequiringUserActionForPlayback = []
         config.allowsAirPlayForMediaPlayback = true
         let web = WKWebView(frame: NSRect(origin: .zero, size: screen.frame.size), configuration: config)
@@ -193,6 +272,7 @@ final class CinemaTheater: NSObject, ObservableObject {
         web.underPageBackgroundColor = .black
         web.allowsBackForwardNavigationGestures = true
         web.autoresizingMask = [.width, .height]
+        Self.disableOcclusionDetection(web)
         installPictureScript(in: web)
 
         // The whole display, the strip beside the notch included (borderless windows aren't
@@ -213,13 +293,15 @@ final class CinemaTheater: NSObject, ObservableObject {
         container.addSubview(web)
         let note = TheaterNote()
         container.addSubview(note)
-        let leave = TheaterLeaveButton()
-        leave.onClick = { CinemaTheater.shared.close() }
-        container.addSubview(leave)
-        container.onMouseMove = { CinemaTheater.shared.showLeaveButton() }
+        let bar = TheaterControlBar()
+        bar.onExit = { CinemaTheater.shared.close() }
+        bar.onMinimize = { CinemaTheater.shared.minimizeToPiP() }
+        container.addSubview(bar)
+        container.onMouseMove = { CinemaTheater.shared.controlBar?.setBright(true) }
         window.contentView = container
-        leaveButton = leave
+        controlBar = bar
         self.window = window
+        self.container = container
         webView = web
         self.note = note
         isOpen = true
@@ -233,6 +315,7 @@ final class CinemaTheater: NSObject, ObservableObject {
     }
 
     func close() {
+        cineLog("close called")
         guard isOpen else { return }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
@@ -243,9 +326,19 @@ final class CinemaTheater: NSObject, ObservableObject {
         clickMonitor = nil
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        if let sourceReturnObserver { NSWorkspace.shared.notificationCenter.removeObserver(sourceReturnObserver) }
+        lockCancellable?.cancel()
+        let ws = NSWorkspace.shared.notificationCenter
+        protectedStateObservers.forEach { ws.removeObserver($0) }
+        let dnc = DistributedNotificationCenter.default()
+        screensaverObservers.forEach { dnc.removeObserver($0) }
         keyMonitor = nil
         activeObserver = nil
         resignObserver = nil
+        sourceReturnObserver = nil
+        lockCancellable = nil
+        protectedStateObservers.removeAll()
+        screensaverObservers.removeAll()
         pageTimer?.invalidate()
         pageTimer = nil
         note = nil
@@ -253,35 +346,265 @@ final class CinemaTheater: NSObject, ObservableObject {
         pageHasVideo = false
         pageTyping = false
         resumeOnLoad = false
+        resumePosition = nil
         notedSignIn = nil
-        leaveButton = nil
+        reusedSafariSignIn = false
+        currentLoadToken = UUID()
+        controlBar = nil
         TheaterSignIns.shared.stop()
         NSApp.presentationOptions = []
-        webView?.navigationDelegate = nil
-        webView?.uiDelegate = nil
-        webView?.stopLoading()
+        // Drop the page so WebKit frees it. A streaming page holds ~0.5 GB and keeps running
+        // its timers; just releasing the web view leaves the web content process warm with all
+        // of it. Stop its media, navigate to a blank page, detach it, and release it a moment
+        // later (once the blank load has taken) so the memory and the CPU go away on close.
+        let dying = webView
+        dying?.navigationDelegate = nil
+        dying?.uiDelegate = nil
+        dying?.evaluateJavaScript("try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.removeAttribute('src');m.load&&m.load();});}catch(e){}", completionHandler: nil)
+        dying?.stopLoading()
+        dying?.loadHTMLString("", baseURL: nil)
         window?.orderOut(nil)
         window?.contentView = nil
         window?.close()
         window = nil
+        container = nil
+        pinMini(false)
+        pipWindow?.orderOut(nil)
+        pipWindow?.contentView = nil
+        pipWindow?.close()
+        pipWindow = nil
+        pipContainer = nil
+        isPiP = false
         webView = nil
         isOpen = false
         platform = nil
+        // Keep the web view alive just long enough for the blank navigation to replace the page,
+        // then let it go — its web content process exits instead of lingering.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            dying?.removeFromSuperview()
+            _ = dying  // released here
+            IslandMemory.trimSoon()
+        }
+        restoreSafariTab()
         CinemaPicture.shared.theaterClosed()
         CinemaNowPlaying.shared.theaterClosed()
         previousApp?.activate()
         previousApp = nil
-        IslandMemory.trimSoon()
+    }
+
+    // MARK: Picture-in-picture
+
+    /// Diagnostic trace of the mini-player lifecycle (gated by cinemaDebug), to find why the mini
+    /// player vanishes on app/window switches.
+    func cineLog(_ msg: String) {
+        guard IslandTuning.current.cinemaDebug == true else { return }
+        let p = pipWindow
+        IslandDebugLog.write("cinema-debug.txt",
+            "PIP \(msg) | isPiP=\(isPiP) isOpen=\(isOpen) appActive=\(NSApp.isActive) " +
+            "pipVisible=\(p?.isVisible ?? false) pipOcc=\(p?.occlusionState.contains(.visible) ?? false) " +
+            "pipSpace=\(p?.isOnActiveSpace ?? false) pipLevel=\(p?.level.rawValue ?? -999)")
+    }
+
+    /// One playback: if you're watching this in Safari, move that Safari tab off the movie so it
+    /// isn't playing in parallel with the Theater (put back by restoreSafariTab() on close). Only
+    /// the real Safari browser (a Safari web app has no tab to move).
+    private func moveSafariTabOffIfNeeded(for url: URL) {
+        guard Defaults[.theaterMoveSafariTab], savedSafariTab == nil,
+              sourceBundleID == "com.apple.Safari", let host = url.host, !host.isEmpty else { return }
+        let platform = Self.platform(for: url)
+        var domains = [host]
+        domains += OTTDetector.domains(forPlatformNamed: platform.name).map { String($0.split(separator: "/").first ?? "") }
+        let park = OTTDetector.homeURL(forPlatformNamed: platform.name)?.absoluteString ?? "https://\(host)"
+        let token = currentLoadToken
+        DispatchQueue.global(qos: .userInitiated).async {
+            let moved = SafariControl.moveTabOff(domains: domains, parkURL: park)
+            Task { @MainActor in
+                let theater = CinemaTheater.shared
+                // A newer open replaced this one while we talked to Safari: undo, don't keep it.
+                guard theater.isOpen, theater.currentLoadToken == token, theater.savedSafariTab == nil else {
+                    if let moved { DispatchQueue.global(qos: .utility).async { SafariControl.restore(moved) } }
+                    return
+                }
+                theater.savedSafariTab = moved
+                theater.cineLog("safari tab moved off = \(moved != nil)")
+            }
+        }
+    }
+
+    /// Puts the Safari tab back on the movie when the Theater closes.
+    private func restoreSafariTab() {
+        guard let saved = savedSafariTab else { return }
+        savedSafariTab = nil
+        DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(saved) }
+    }
+
+    /// Pins the mini player to the SCREEN across every Space — like the notch and macOS's native
+    /// Picture-in-Picture — by delegating it to CinemaMiniSpace's own SkyLight overlay space, so a
+    /// three-finger Space swipe no longer slides it. (The old `.canJoinAllSpaces` put it ON every
+    /// Space, which is exactly why it rode along the swipe: it was drawn on each Space.) That overlay
+    /// space sits at absolute level 50 — above the user's Spaces and full-screen apps, but BELOW the
+    /// lock screen (300) and the macOS password dialog (200), so those always cover it. On top of
+    /// that we refuse to pin at all while the screen is locked, and the lock sink below pulls it off
+    /// the instant the screen locks — a film must never appear on the lock screen.
+    private func pinMini(_ pin: Bool) {
+        guard let pip = pipWindow else { return }
+        if pin {
+            // Belt and braces over the level-50 space: never delegate a film onto the overlay space
+            // while the screen is locked. IslandLockScreen is the CGSession truth; a spoofed unlock
+            // can't get past screenIsLockedNow().
+            guard !Self.screenLocked, !IslandLockScreen.screenIsLockedNow() else { return }
+            CinemaMiniSpace.pin(pip)
+        } else {
+            CinemaMiniSpace.unpin(pip)
+        }
+    }
+
+    /// Hide the mini and take it off the overlay space whenever the display enters a state where its
+    /// content shouldn't be composited for this user: the lock screen, a sleeping display, the
+    /// screensaver, or another user's session (fast user switching). Each has a matching restore.
+    private func hideMiniForProtectedState() {
+        guard isPiP else { return }
+        pinMini(false)
+        pipWindow?.orderOut(nil)
+    }
+
+    /// Bring the mini back after a protected state ends — but never while the screen is still locked.
+    /// CGSession is the truth, so a spoofed "unlocked" / "screensaver stopped" can't force it on.
+    private func restoreMiniAfterProtectedState() {
+        guard isPiP, !IslandLockScreen.screenIsLockedNow(), let pip = pipWindow else { return }
+        pip.orderFrontRegardless()
+        pinMini(true)
+    }
+
+    /// Leaves the full screen into a small floating window that keeps playing (an OTT film). The
+    /// same web view moves across, so playback never stops.
+    func minimizeToPiP(activating: Bool = true) {
+        cineLog("minimizeToPiP(activating:\(activating)) called")
+        guard isOpen, !isPiP, let webView, let screen = window?.screen ?? NSScreen.main else { return }
+        // The mini player keeps the Theater's shape, so the mirror has no black bars — it's exactly
+        // the full screen, shrunk.
+        let fullSize = webView.bounds.size
+        let aspect = fullSize.height > 1 ? fullSize.width / fullSize.height : 16.0 / 9.0
+        let width: CGFloat = 400
+        let size = NSSize(width: width, height: (width / aspect).rounded())
+        let visible = screen.visibleFrame
+        // Bottom-right by default, like the iPhone.
+        let frame = NSRect(x: visible.maxX - size.width - 24, y: visible.minY + 24, width: size.width, height: size.height)
+        let pip: TheaterPiPWindow
+        let host: TheaterPiPContainer
+        if let existing = pipWindow, let existingHost = pipContainer {
+            pip = existing; host = existingHost
+            pip.setFrame(frame, display: false)
+        } else {
+            // TheaterPiPWindow is a BoringNotchSkyLightWindow: its init applies the island's floating
+            // utility-panel recipe (clear background, level mainMenu+3, hide-from-recording support),
+            // but it drops the inherited .canJoinAllSpaces — that drew the window on every Space, so a
+            // three-finger swipe slid it along. Instead CinemaMiniSpace (pinMini below) delegates it to
+            // its own SkyLight overlay space, fixed to the SCREEN across Spaces like macOS's native
+            // PiP. We just add the mini player's shadow and keep it from hiding when Hoverbird isn't
+            // the active app.
+            pip = TheaterPiPWindow(contentRect: frame,
+                                   styleMask: [.borderless, .nonactivatingPanel, .utilityWindow, .hudWindow],
+                                   backing: .buffered, defer: false)
+            pip.hasShadow = true
+            pip.becomesKeyOnlyIfNeeded = true
+            pip.hidesOnDeactivate = false
+            host = TheaterPiPContainer(frame: NSRect(origin: .zero, size: size))
+            host.onExpand = { CinemaTheater.shared.expandFromPiP() }
+            host.onClose = { CinemaTheater.shared.closeFromPiP() }
+            host.onPlayPause = { CinemaTheater.shared.togglePlayPause() }
+            host.onSeek = { CinemaTheater.shared.seekPage(by: $0) }
+            pip.contentView = host
+            pipWindow = pip
+            pipContainer = host
+        }
+        // Move the one live web view into the floating window at its FULL size, scaled to fit — so
+        // the mini player mirrors the full screen exactly instead of re-rendering the site small.
+        webView.removeFromSuperview()
+        host.embed(webView, fullSize: fullSize)
+        isPiP = true
+        // Show the mini player first, then drop the full screen — the web view is never in a hidden
+        // window, so the film never blinks or pauses on the way across. When the mini player appears
+        // because you switched to another app, float it WITHOUT pulling focus back to Hoverbird, so
+        // the app you switched to keeps the keyboard.
+        if activating {
+            pip.makeKeyAndOrderFront(nil)
+            pip.makeFirstResponder(webView)
+        } else {
+            pip.orderFrontRegardless()
+        }
+        window?.orderOut(nil)
+        NSApp.presentationOptions = []
+        // Pin it to the screen across all Spaces (SkyLight overlay), like the notch and macOS's
+        // native PiP — so a three-finger Space swipe no longer slides it.
+        pinMini(true)
+    }
+
+    /// Back to the full 1.54:1 screen — the same web view, never reloaded.
+    func expandFromPiP() {
+        cineLog("expandFromPiP called")
+        guard isOpen, isPiP, let webView, let container else { return }
+        webView.removeFromSuperview()
+        webView.frame = container.bounds
+        webView.autoresizingMask = [.width, .height]
+        // Behind the note and the controls.
+        container.addSubview(webView, positioned: .below, relativeTo: container.subviews.first)
+        isPiP = false
+        // Unpin from the Spaces overlay, cover the screen again, then hide the mini player.
+        pinMini(false)
+        show()
+        pipWindow?.orderOut(nil)
+        reapplyPicture(mode: Defaults[.cinemaPictureMode], after: 0.35)
+    }
+
+    /// Closes the floating window but lets the film carry on where you were watching it.
+    func closeFromPiP() {
+        let source = previousApp
+        close()
+        // Bring the original app forward and start it playing again (we paused it on the way in).
+        source?.activate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            MainActor.assumeIsolated { MusicManager.shared.play() }
+        }
+    }
+
+    /// Play ⇄ pause the film from the mini player (Netflix's own API when it's there, else the video).
+    func togglePlayPause() {
+        webView?.evaluateJavaScript(Self.togglePlayScript, completionHandler: nil)
+    }
+
+    /// 10 s back or forward from the mini player.
+    func seekPage(by seconds: Double) {
+        webView?.evaluateJavaScript(Self.seekScript(to: seconds, relative: true), completionHandler: nil)
+    }
+
+    private static let togglePlayScript = """
+    (function(){try{var vp=netflix.appContext.state.playerApp.getAPI().videoPlayer,ids=vp.getAllPlayerSessionIds();\
+    if(ids&&ids.length){var p=vp.getVideoPlayerBySessionId(ids[ids.length-1]);if(p.isPaused())p.play();else p.pause();return 'nf';}}catch(e){}\
+    var mv=null,ma=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
+    if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>ma){ma=q;mv=x;}});\
+    if(mv){if(mv.paused){var pr=mv.play();if(pr&&pr.catch)pr.catch(function(){});}else mv.pause();return mv.paused?'paused':'playing';}return 'none';})()
+    """
+
+    private func reapplyPicture(mode: CinemaPictureMode, after delay: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                guard CinemaTheater.shared.isOpen else { return }
+                let js = CinemaPicture.pageScript(mode: mode, zoom: Defaults[.cinemaZoom])
+                CinemaTheater.shared.webView?.evaluateJavaScript(js, completionHandler: nil)
+            }
+        }
     }
 
     // MARK: Used by the island
 
     /// Gives the page the keyboard (the island's own panel may have taken it).
     func focusPage() {
-        guard let window, let webView else { return }
+        guard let webView else { return }
         if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(webView)
+        let host = isPiP ? pipWindow : window
+        host?.makeKeyAndOrderFront(nil)
+        host?.makeFirstResponder(webView)
     }
 
     /// Runs JavaScript in the page; the result as text ("" if none).
@@ -318,24 +641,67 @@ final class CinemaTheater: NSObject, ObservableObject {
                 theater.pageTyping = (json["typing"] as? Bool) ?? false
                 theater.resumeIfNeeded(json)
                 theater.tipIfSigningIn(json)
+                theater.returnAfterSignIn(json)
                 theater.handleProfileGate(json)
                 if let picture = json["pic"] as? String, !picture.isEmpty, !["novideo", "notfull", "nosize"].contains(picture) {
                     theater.pictureApplied(picture)
+                }
+                // Keep the mini player's play/pause and progress line in step with the page.
+                if theater.isPiP, let host = theater.pipContainer {
+                    let paused = (json["paused"] as? Bool) ?? false
+                    let position = (json["p"] as? Double) ?? 0
+                    let duration = (json["d"] as? Double) ?? 0
+                    host.update(playing: !paused, position: position, duration: duration)
                 }
                 CinemaNowPlaying.shared.theaterPage(json)
             }
         }
     }
 
-    /// After a move from something that was playing: start the feature as soon as it's ready
-    /// (pages opened by an app don't start by themselves — Netflix shows a play button).
+    /// After a move: put the feature at the second you were at (pages that can't be told in their
+    /// address), then start it as soon as it's ready if it was playing (pages opened by an app
+    /// don't start by themselves — Netflix and JioHotstar show a play button).
     private func resumeIfNeeded(_ json: [String: Any]) {
-        guard resumeOnLoad else { return }
-        guard Date() < resumeUntil else { resumeOnLoad = false; return }
-        guard let ready = json["mvr"] as? Int, ready >= 3 else { return }
+        guard resumeOnLoad || resumePosition != nil else { return }
+        // Signing in to a service for the first time: carry on once you're in.
+        if (json["login"] as? Bool) == true { resumeUntil = max(resumeUntil, Date().addingTimeInterval(90)) }
+        guard Date() < resumeUntil else {
+            resumeOnLoad = false
+            resumePosition = nil
+            return
+        }
+        guard let ready = json["mvr"] as? Int else { return }
+        if let target = resumePosition {
+            // The feature (not a trailer or an ad) has loaded enough to know its length.
+            guard ready >= 1, let duration = json["mvd"] as? Double, duration >= 240 else { return }
+            let now = (json["mvt"] as? Double) ?? 0
+            // There (allowing for what played since the last jump), or tried enough: done.
+            let drift = resumeSeeks == 0 ? 8 : 8 + max(0, Date().timeIntervalSince(resumeSeekedAt))
+            if abs(now - target) <= drift || resumeSeeks >= 3 || target >= duration - 10 {
+                resumePosition = nil
+            } else {
+                guard Date().timeIntervalSince(resumeSeekedAt) >= 2 else { return }
+                resumeSeeks += 1
+                resumeSeekedAt = Date()
+                webView?.evaluateJavaScript(Self.seekScript(to: target), completionHandler: nil)
+                return // started on a later check, once the new spot has loaded
+            }
+        }
+        guard resumeOnLoad, ready >= 3 else { return }
         resumeOnLoad = false
         guard (json["mvp"] as? Bool) == true else { return } // already playing
         webView?.evaluateJavaScript(Self.playScript, completionHandler: nil)
+    }
+
+    /// Moves the feature (the longest-running video on the page, not a trailer or an ad) to `seconds`
+    /// — an absolute position, or (relative) a step from where it is now.
+    private static func seekScript(to seconds: TimeInterval, relative: Bool = false) -> String {
+        """
+        (function(t,rel){var mv=null,ma=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
+        if(x.videoWidth>0&&isFinite(x.duration)&&x.duration>=240&&q>ma){ma=q;mv=x;}});\
+        if(!mv)return 'none';var d=mv.duration||0,target=rel?mv.currentTime+t:t;\
+        mv.currentTime=Math.max(0,Math.min(target,d-2));return 'moved';})(\(Int(seconds)),\(relative))
+        """
     }
 
     /// Netflix's "Who's watching?" (every new session): pick your profile for you — the one you
@@ -371,13 +737,39 @@ final class CinemaTheater: NSObject, ObservableObject {
     pick.click();return 'picked '+id(pick);})('__WANTED__')
     """#
 
+    /// Signed in on the way to a title (the first time a service opens here): if the site then
+    /// shows another page — its home — carry on to the title you were moving here, once.
+    /// Netflix's own way (profile, then Home) is handled by handleProfileGate.
+    private func returnAfterSignIn(_ json: [String: Any]) {
+        if (json["login"] as? Bool) == true {
+            signInSeen = true
+            return
+        }
+        guard signInSeen, !returnedAfterSignIn, let intended = intendedURL, intended.path.contains("/watch") || intended.path.contains("/detail/"),
+              intended.host?.hasSuffix("netflix.com") != true,
+              let current = (json["u"] as? String).flatMap(URL.init(string:)), let webView else { return }
+        // Still choosing a profile: wait for it.
+        if (json["gate"] as? Bool) == true || current.path.lowercased().contains("profile") { return }
+        signInSeen = false
+        guard current.path != intended.path else { return }
+        returnedAfterSignIn = true
+        webView.load(URLRequest(url: intended))
+    }
+
     /// On a sign-in page: one note with the page's address (the Theater has no address bar). The
     /// address comes from the web view, never from the page's own script, which could lie about it.
     private func tipIfSigningIn(_ json: [String: Any]) {
-        guard (json["login"] as? Bool) == true, let page = webView?.url,
-              notedSignIn != page.path, let note, let screen = window?.screen ?? NSScreen.main else { return }
-        notedSignIn = page.path
-        let text = TheaterPolicy.signInNote(for: page)
+        guard (json["login"] as? Bool) == true, let url = webView?.url,
+              notedSignIn != url.path, let note, let screen = window?.screen ?? NSScreen.main else { return }
+        notedSignIn = url.path
+        if Self.platform(for: url).name == "JioHotstar" {
+            // JioHotstar signs in with a code: your phone's app (already signed in) approves it.
+            note.show(title: "Sign in once — scan the QR code with your iPhone's Camera",
+                      detail: "Your JioHotstar app approves it, no OTP needed · \(url.host ?? "this page")",
+                      belowTop: screen.safeAreaInsets.top + 14, seconds: 9)
+            return
+        }
+        let text = TheaterPolicy.signInNote(for: url)
         note.show(title: text.title, detail: text.detail, belowTop: screen.safeAreaInsets.top + 14, seconds: 8)
     }
 
@@ -447,8 +839,11 @@ final class CinemaTheater: NSObject, ObservableObject {
     if(!o.art){var og=document.querySelector('meta[property="og:image"]');if(og)o.art=og.content;}o.dt=document.title;\
     var ae=document.activeElement;o.typing=!!(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable));\
     var mv=null,mq=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
-    if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});if(mv){o.mvr=mv.readyState;o.mvp=mv.paused;}\
-    o.login=!!document.querySelector('input[type=password]');o.gate=!!document.querySelector('[data-uia="profile-gate-screen"]');\
+    if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
+    if(mv){o.mvr=mv.readyState;o.mvp=mv.paused;o.mvt=mv.currentTime;if(isFinite(mv.duration))o.mvd=mv.duration;}\
+    o.login=!!document.querySelector('input[type=password],input[type=tel],input[autocomplete="one-time-code"]')||/login/i.test(location.hash)||\
+    [].slice.call(document.querySelectorAll('[role=dialog]')).some(function(d){return /\\b(log ?in|sign ?in|sign up)\\b/i.test((d.innerText||'').slice(0,200));});\
+    o.gate=!!document.querySelector('[data-uia="profile-gate-screen"]');\
     try{var ui=netflix.reactContext.models.userInfo.data;if(ui&&ui.userGuid&&!o.gate)o.nfp=ui.userGuid;}catch(e){}\
     var hb=window.__hoverbirdCinema;if(hb&&hb.result)o.pic=hb.result;return JSON.stringify(o);})()
     """
@@ -477,15 +872,117 @@ final class CinemaTheater: NSObject, ObservableObject {
     private func load(_ url: URL, in web: WKWebView) {
         if url.isFileURL {
             web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-        } else {
-            web.load(URLRequest(url: url))
+            return
         }
+        // Reuse the sign-in from the browser you were watching in, so the service sees one browser
+        // and one device — no extra login.
+        guard Defaults[.theaterReuseSafariSignIn] else {
+            web.load(URLRequest(url: url))
+            return
+        }
+        let source = sourceBundleID
+        let loadToken = UUID()
+        currentLoadToken = loadToken
+        // Start from a clean set of page scripts (the picture script only) so a previous open's
+        // local-storage seed doesn't linger.
+        web.configuration.userContentController.removeAllUserScripts()
+        installPictureScript(in: web)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let session = BrowserSignIn.gather(forURL: url, sourceBundleID: source)
+            Task { @MainActor in
+                // A newer open() may have replaced this load while we read the files.
+                guard self.isOpen, self.currentLoadToken == loadToken, self.webView === web else { return }
+                if IslandTuning.current.cinemaDebug == true {
+                    // Counts only — never cookie values or tokens.
+                    let origins = session.storage.map { "\($0.key)=\($0.value.count)k" }.sorted().joined(separator: ",")
+                    IslandDebugLog.write("cinema-debug.txt", "reuse \(url.host ?? "?") src=\(source ?? "nil") cookies=\(session.cookies.count) storage=[\(origins)] blocked=\(session.blocked) unsupported=\(session.unsupportedBrowser)")
+                }
+                if !session.isEmpty {
+                    await Self.install(session, into: web, token: loadToken.uuidString)
+                    self.reusedSafariSignIn = true
+                } else if session.blocked {
+                    self.noteFullDiskAccess(for: url)
+                } else if session.unsupportedBrowser {
+                    self.noteUnsupportedBrowser(for: url)
+                }
+                guard self.isOpen, self.currentLoadToken == loadToken, self.webView === web else { return }
+                web.load(URLRequest(url: url))
+            }
+        }
+    }
+
+    /// The cookie domains the Theater may copy from your browser for this page: the service's own
+    /// sites only, never a public suffix like co.uk or gov.in (see TheaterPolicy.cookieDomains).
+    nonisolated static func signInDomains(for url: URL) -> [String] {
+        TheaterPolicy.cookieDomains(for: url)
+    }
+
+    /// Copies the browser's sign-in into the Theater's web view: cookies into the cookie store,
+    /// and local storage as a document-start script that seeds it once (keyed on this open's
+    /// token) before the page's own scripts run, so a site that keeps its token there (JioHotstar)
+    /// is signed in.
+    private static func install(_ session: BrowserSignIn.Session, into web: WKWebView, token: String) async {
+        let store = web.configuration.websiteDataStore.httpCookieStore
+        for cookie in session.cookies {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                store.setCookie(cookie) { continuation.resume() }
+            }
+        }
+        guard !session.storage.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: session.storage),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let source = """
+        (function(){try{var all=\(json),o=location.origin,d=all[o];\
+        if(d&&localStorage.getItem('__hbSeed')!=='\(token)'){for(var k in d){try{localStorage.setItem(k,d[k]);}catch(e){}}\
+        localStorage.setItem('__hbSeed','\(token)');}}catch(e){}})();
+        """
+        let controller = web.configuration.userContentController
+        // The main frame only, in Hoverbird's own script world: the page's frames and scripts never see
+        // the copied values except through the site's own local storage.
+        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true,
+                                              in: .defaultClient))
+    }
+
+    /// Full Disk Access would let the Theater reuse your Safari sign-in: one note, once per page.
+    private func noteFullDiskAccess(for url: URL) {
+        guard let note, let screen = window?.screen ?? NSScreen.main, notedSignIn != "fda:" + url.path else { return }
+        notedSignIn = "fda:" + url.path
+        note.show(title: "Sign in once — or reuse your Safari sign-in",
+                  detail: "Allow Hoverbird Full Disk Access (Settings › Cinema) and it signs in with your Safari session — no extra device",
+                  belowTop: screen.safeAreaInsets.top + 14, seconds: 9)
+    }
+
+    /// Watching in Chrome or Brave, whose sign-in the Theater can't reuse yet: one note.
+    private func noteUnsupportedBrowser(for url: URL) {
+        guard let note, let screen = window?.screen ?? NSScreen.main, notedSignIn != "browser:" + url.path else { return }
+        notedSignIn = "browser:" + url.path
+        note.show(title: "Sign in once",
+                  detail: "Reusing a Chrome or Brave sign-in is coming; for now the Theater signs in on its own and stays signed in",
+                  belowTop: screen.safeAreaInsets.top + 14, seconds: 8)
     }
 
     private func installPictureScript(in web: WKWebView) {
         let source = CinemaPicture.pageScript(mode: Defaults[.cinemaPictureMode], zoom: Defaults[.cinemaZoom])
         web.configuration.userContentController.addUserScript(
             WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
+
+    /// Keeps the page playing — not reloading — when the mini player crosses Spaces or goes behind a
+    /// full-screen app during a three-finger swipe. WebKit otherwise suspends a web view it believes
+    /// is off-screen, which restarts the film. Private WebKit setter, reached by selector so it just
+    /// does nothing if it ever goes away.
+    private static func disableOcclusionDetection(_ web: WKWebView) {
+        let sel = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        guard web.responds(to: sel), let m = class_getInstanceMethod(WKWebView.self, sel),
+              let argType = method_copyArgumentType(m, 2) else { return }
+        // Only call it while the one argument is still a BOOL ("B" on modern macOS, "c" on older —
+        // both a one-byte bool the cast handles). If a future macOS changes the signature, do
+        // nothing rather than risk a bad cast.
+        let isBool = ["B", "c"].contains(String(cString: argType))
+        free(argType)
+        guard isBool, let method = web.method(for: sel) else { return }
+        typealias Fn = @convention(c) (WKWebView, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Fn.self)(web, sel, false)
     }
 
     private func show() {
@@ -496,13 +993,14 @@ final class CinemaTheater: NSObject, ObservableObject {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
-        showLeaveButton(for: 4)
+        placeControlBar()
     }
 
-    /// "Leave Theater · esc" beside the notch, for a few seconds.
-    func showLeaveButton(for seconds: Double = 3) {
-        guard isOpen, let leaveButton, let screen = window?.screen ?? NSScreen.main else { return }
-        leaveButton.show(on: screen, seconds: seconds)
+    /// Puts the Exit / Minimize bar in the strip beside the notch (it stays there, dimmed).
+    func placeControlBar() {
+        guard isOpen, let controlBar, let container, let screen = window?.screen ?? NSScreen.main else { return }
+        controlBar.place(on: screen, in: container)
+        controlBar.setBright(true)
     }
 
     private func installMonitors() {
@@ -529,7 +1027,9 @@ final class CinemaTheater: NSObject, ObservableObject {
             guard event.keyCode == 53 else { return }
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                if theater.isOpen, theater.isInFront() { theater.close() }
+                // Full screen with the keyboard stolen by another app: Esc drops to the small
+                // window (desktop visible — never stuck). The small window handles its own Esc.
+                if theater.isOpen, !theater.isPiP, theater.isInFront() { theater.minimizeToPiP() }
             }
         }
         // Your real clicks in the Theater (TheaterPolicy: only they may send a link to your browser).
@@ -542,58 +1042,122 @@ final class CinemaTheater: NSObject, ObservableObject {
             return event
         }
         // While another app has the keyboard, macOS hands clicks in the top strip to that app's
-        // menu bar (even under the Theater): catch a click on Leave Theater there too.
+        // menu bar (even under the Theater): catch a click on the Exit / Minimize bar there too.
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { _ in
             let location = NSEvent.mouseLocation
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                guard theater.isOpen, let window = theater.window, let button = theater.leaveButton, button.alphaValue > 0.05 else { return }
-                let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-                if rect.contains(location), theater.isInFront() { theater.close() }
+                guard theater.isOpen, !theater.isPiP, let window = theater.window, let bar = theater.controlBar, theater.isInFront() else { return }
+                func screenRect(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
+                if screenRect(bar.exitButton).contains(location) { theater.close() }
+                else if screenRect(bar.minimizeButton).contains(location) { theater.minimizeToPiP() }
             }
         }
-        // Back in Hoverbird (⌘Tab, Mission Control): over the whole screen again.
+        // Back in Hoverbird (⌘Tab, Mission Control) while in the full Theater: over the whole screen
+        // again. While the mini player is floating, leave the menu bar and Dock alone.
         activeObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { _ in
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                guard theater.isOpen else { return }
+                theater.cineLog("didBecomeActive")
+                guard theater.isOpen, !theater.isPiP else { return }
                 theater.window?.level = Self.theaterLevel
                 NSApp.presentationOptions = [.hideDock, .hideMenuBar]
             }
         }
-        // Another app came forward: let its windows cover the Theater like any window — but only
-        // when it really shows a window over it (apps can become active without showing anything).
+        // You switched to another app (Hoverbird is no longer active): drop the full screen into the
+        // floating mini player, so the film keeps playing over whatever you do next — like leaving a
+        // video in the Apple TV app. This is the reliable signal: Hoverbird resigns only when another
+        // app really comes forward — hovering the island or using the notch keeps it active, so the
+        // mini player never pops up by surprise. A short delay ignores a momentary flick away, and we
+        // only minimise while still in the full Theater and still in the background. Tap the mini
+        // player to come back to full screen.
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            MainActor.assumeIsolated { CinemaTheater.shared.cineLog("didResignActive") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 MainActor.assumeIsolated {
                     let theater = CinemaTheater.shared
-                    guard theater.isOpen, !NSApp.isActive, !theater.isInFront(ignoringLevel: true) else { return }
-                    theater.window?.level = .normal
+                    theater.cineLog("resign→minimize check")
+                    guard theater.isOpen, !theater.isPiP, !NSApp.isActive else { return }
+                    theater.minimizeToPiP(activating: false)
                 }
             }
         }
+        // Switch back to the OTT in its own app while the mini player floats → bring the film back
+        // to the full Theater. This only EXPANDS (never minimises or closes), so even if the OTT app
+        // comes forward for a moment it can't cause the open/close churn the old version did.
+        sourceReturnObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                guard theater.isOpen, theater.isPiP,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundle = app.bundleIdentifier, bundle == theater.sourceBundleID else { return }
+                theater.cineLog("source app returned → expand")
+                theater.expandFromPiP()
+            }
+        }
+        // A film must never show on the lock screen. IslandLockScreen is the CGSession-confirmed lock
+        // truth — it believes "locked" at once but only "unlocked" when the login session itself says
+        // so, so a spoofed com.apple.screenIsUnlocked can't move it (that's why the old screenIsUnlocked
+        // observer is gone). On lock → hide the mini and take it off the overlay space; on confirmed
+        // unlock → put it back. @Published fires in willSet, so we trust the delivered value, not a
+        // re-read of isLocked.
+        lockCancellable = IslandLockScreen.shared.$isLocked
+            .removeDuplicates()
+            .sink { locked in
+                MainActor.assumeIsolated {
+                    Self.screenLocked = locked
+                    let theater = CinemaTheater.shared
+                    if locked { theater.hideMiniForProtectedState() }
+                    else { theater.restoreMiniAfterProtectedState() }
+                }
+            }
+        // Beyond the lock screen, hide the mini during the other states where another screen is
+        // composited over this user's: fast user switching and display sleep (NSWorkspace), and the
+        // screensaver (DistributedNotificationCenter). restoreMiniAfterProtectedState re-checks the
+        // CGSession lock truth before it shows anything.
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification] {
+            protectedStateObservers.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { CinemaTheater.shared.hideMiniForProtectedState() }
+            })
+        }
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+            protectedStateObservers.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { CinemaTheater.shared.restoreMiniAfterProtectedState() }
+            })
+        }
+        let dnc = DistributedNotificationCenter.default()
+        screensaverObservers.append(dnc.addObserver(forName: NSNotification.Name("com.apple.screensaver.didstart"), object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { CinemaTheater.shared.hideMiniForProtectedState() }
+        })
+        screensaverObservers.append(dnc.addObserver(forName: NSNotification.Name("com.apple.screensaver.didstop"), object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { CinemaTheater.shared.restoreMiniAfterProtectedState() }
+        })
     }
 
     /// Theater keys; everything else goes on to the player.
     private func handleKey(_ code: UInt16, command: Bool) -> Bool {
         switch (code, command) {
         case (53, false):
-            // Esc leaves. Only while you type in a text field (a sign-in form) does the first Esc
-            // just leave the field — and a second Esc within 2 s always leaves the Theater. Sliders,
-            // buttons and players that hold the focus never keep you in, and neither does a page
-            // that doesn't answer.
+            // In the small window, Esc closes it (the film carries on where you were watching).
+            if isPiP { closeFromPiP(); return true }
+            // From full screen, Esc drops to the small floating window — you can see your desktop and
+            // never get stuck. A second Esc within 2 s closes the Theater outright. Only while you
+            // type in a sign-in field does the first Esc just leave the field.
             let now = Date()
             if now.timeIntervalSince(lastEscape) < 2 { close(); return true }
             lastEscape = now
             Task { @MainActor in
                 let typing = await evaluateQuickly(Self.leaveTextFieldScript, timeout: 0.6)
-                if typing != "typing" { close() }
+                if typing != "typing" { self.minimizeToPiP() }
             }
-        case (13, true): close()              // ⌘W
+        case (13, true): close()              // ⌘W — close outright
         case (33, true): webView?.goBack()    // ⌘[
         case (30, true): webView?.goForward() // ⌘]
         case (15, true): webView?.reload()    // ⌘R
@@ -637,6 +1201,7 @@ final class CinemaTheater: NSObject, ObservableObject {
     /// or no window at all — never another Hoverbird window you're typing in.
     private func routesKeys(windowNumber: Int, theater: NSWindow) -> Bool {
         if windowNumber == theater.windowNumber || windowNumber == 0 { return true }
+        if let pip = pipWindow, windowNumber == pip.windowNumber { return true }
         guard let other = NSApp.windows.first(where: { $0.windowNumber == windowNumber }) else { return false }
         return other.level.rawValue > Self.theaterLevel.rawValue && !(other.firstResponder is NSTextView)
     }
@@ -677,7 +1242,7 @@ final class CinemaTheater: NSObject, ObservableObject {
         return components?.url
     }
 
-    static func platform(for url: URL) -> OTTPlatform {
+    nonisolated static func platform(for url: URL) -> OTTPlatform {
         if let platform = OTTDetector.platform(inText: url.absoluteString) { return platform }
         return OTTPlatform(name: url.host ?? "Theater", tint: .white)
     }
@@ -913,71 +1478,113 @@ final class TheaterContainer: NSView {
     }
 }
 
-/// "✕ Leave Theater  esc" in the top-left corner (in the strip beside the notch) — clear of the
-/// island's window, which covers the area around the notch above the Theater.
-final class TheaterLeaveButton: NSVisualEffectView {
-    var onClick: (() -> Void)?
-    private var hideWork: DispatchWorkItem?
+/// The two always-there choices in the top-left corner while the full Theater plays (in the strip
+/// beside the notch, clear of the island): Exit the Theater, or Minimize it to the mini player. It
+/// stays visible — dimmed while you watch, bright when you point at it — so the way out is never
+/// hidden.
+final class TheaterControlBar: NSView {
+    var onExit: (() -> Void)?
+    var onMinimize: (() -> Void)?
+    let exitButton = TheaterBarButton(symbol: "xmark", title: "Exit")
+    let minimizeButton = TheaterBarButton(symbol: "pip.enter", title: "Minimize")
+    private let gap: CGFloat = 8
 
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 168, height: 26))
+        super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 30))
+        addSubview(exitButton)
+        addSubview(minimizeButton)
+        alphaValue = 0.5
+        exitButton.onClick = { [weak self] in self?.onExit?() }
+        minimizeButton.onClick = { [weak self] in self?.onMinimize?() }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        let ew = exitButton.fittingSize.width, mw = minimizeButton.fittingSize.width
+        exitButton.frame = NSRect(x: 0, y: 0, width: ew, height: bounds.height)
+        minimizeButton.frame = NSRect(x: ew + gap, y: 0, width: mw, height: bounds.height)
+    }
+
+    /// The bar's natural width (both buttons + the gap).
+    var barWidth: CGFloat { exitButton.fittingSize.width + gap + minimizeButton.fittingSize.width }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { setBright(true) }
+    override func mouseExited(with event: NSEvent) { setBright(false) }
+
+    /// Brighten (a pointer is near) and never fade below "clearly visible".
+    func setBright(_ bright: Bool) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            animator().alphaValue = bright ? 1 : 0.5
+        }
+    }
+
+    /// Only the two buttons are clickable; the gap between them lets clicks through to the page.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        for button in [exitButton, minimizeButton] where button.frame.contains(local) { return button }
+        return nil
+    }
+
+    /// Top-left, centred in the strip beside the notch (14 pt from the top without a notch).
+    func place(on screen: NSScreen, in container: NSView) {
+        frame = NSRect(x: 16, y: 0, width: barWidth, height: 30)
+        let strip = screen.safeAreaInsets.top
+        let y = strip > 0 ? container.bounds.height - strip / 2 - frame.height / 2 : container.bounds.height - 14 - frame.height
+        frame.origin.y = y.rounded()
+        needsLayout = true
+    }
+}
+
+/// A glass pill button in the Theater control bar.
+final class TheaterBarButton: NSVisualEffectView {
+    var onClick: (() -> Void)?
+
+    init(symbol: String, title: String) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 100, height: 30))
         material = .hudWindow
         blendingMode = .withinWindow
         state = .active
         appearance = NSAppearance(named: .vibrantDark)
         wantsLayer = true
-        layer?.cornerRadius = 13
+        layer?.cornerRadius = 15
         layer?.masksToBounds = true
-        alphaValue = 0
-        let icon = NSImageView(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: nil) ?? NSImage())
-        icon.symbolConfiguration = .init(pointSize: 10, weight: .bold)
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: 11, weight: .bold)
         icon.contentTintColor = .white
-        let title = NSTextField(labelWithString: "Leave Theater")
-        title.font = .systemFont(ofSize: 12, weight: .semibold)
-        title.textColor = .white
-        let key = NSTextField(labelWithString: "esc")
-        key.font = .systemFont(ofSize: 10, weight: .semibold)
-        key.textColor = NSColor.white.withAlphaComponent(0.6)
-        let stack = NSStackView(views: [icon, title, key])
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        label.textColor = .white
+        let stack = NSStackView(views: [icon, label])
         stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-                                     stack.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            widthAnchor.constraint(equalTo: stack.widthAnchor),
+            heightAnchor.constraint(equalToConstant: 30),
+        ])
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Leave Theater")
+        setAccessibilityLabel(title)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func mouseDown(with event: NSEvent) { onClick?() }
-    /// Works on the first click even when another app has the keyboard.
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func accessibilityPerformPress() -> Bool { onClick?(); return true }
-    /// The whole capsule is the button; invisible → clicks go to the page.
-    override func hitTest(_ point: NSPoint) -> NSView? { alphaValue > 0.05 && frame.contains(point) ? self : nil }
-
-    func show(on screen: NSScreen, seconds: Double) {
-        guard let container = superview else { return }
-        // Top-left, centred in the strip beside the notch (16 pt from the top without a notch).
-        let strip = screen.safeAreaInsets.top
-        let y = strip > 0 ? container.bounds.height - strip / 2 - frame.height / 2 : container.bounds.height - 16 - frame.height
-        frame.origin = NSPoint(x: 16, y: y.rounded())
-        if alphaValue < 1 {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                animator().alphaValue = 1
-            }
-        }
-        hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.35
-                self?.animator().alphaValue = 0
-            }
-        }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
-    }
 }
