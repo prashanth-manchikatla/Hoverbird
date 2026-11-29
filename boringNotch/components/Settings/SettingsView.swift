@@ -26,6 +26,9 @@ struct SettingsView: View {
                 NavigationLink(value: "Island") {
                     Label("Island", systemImage: "capsule.fill")
                 }
+                NavigationLink(value: "TopBar") {
+                    Label("Top bar", systemImage: "menubar.rectangle")
+                }
                 NavigationLink(value: "Appearance") {
                     Label("Appearance", systemImage: "eye")
                 }
@@ -104,6 +107,8 @@ struct SettingsView: View {
                     GeneralSettings()
                 case "Island":
                     IslandAppearanceSettings()
+                case "TopBar":
+                    IslandTopBarSettings()
                 case "iPhone":
                     IPhoneNotificationSettings()
                 case "LiveActivities":

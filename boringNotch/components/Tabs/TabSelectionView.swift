@@ -9,7 +9,7 @@ import Defaults
 import SwiftUI
 
 struct TabModel: Identifiable {
-    /// Stable id (also what Settings › Island › Tabs stores to hide a tab).
+    /// Stable id (also what Settings › Top bar stores to hide a tab).
     let id: String
     let label: String
     let icon: String

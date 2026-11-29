@@ -14,6 +14,15 @@ struct BoringHeader: View {
     @StateObject var tvm = ShelfStateViewModel.shared
     /// Over the lock screen: no tabs and no tools (IslandLockScreen).
     @ObservedObject var lockScreen = IslandLockScreen.shared
+    /// Hoverbird: the top-bar buttons turned off in Settings › Top bar (read here so the bar updates live).
+    @Default(.islandHiddenHeaderButtons) private var hiddenButtons
+    @Default(.showMirror) private var mirrorOn
+
+    /// Room for the buttons right of the notch (the same space the tabs get on the left).
+    private var buttonSide: CGFloat {
+        (openNotchSize.width - 2 * (cornerRadiusInsets.opened.bottom + 12) - vm.closedNotchSize.width) / 2 - 4
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             HStack {
@@ -43,25 +52,19 @@ struct BoringHeader: View {
                         OpenNotchHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon)
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else if !lockScreen.isLocked {
-                        // Hoverbird: Pin · Lock · Awake · Calendar · Camera (+ gear only if it fits) · Connectivity.
-                        WindowsHeaderButton()
-                        PinHeaderButton()
-                        LockHeaderButton()
-                        AwakeHeaderButton()
-                        CalendarHeaderButton()
-                        if Defaults[.showMirror] {
-                            CameraHeaderButton()
+                        // Hoverbird: Windows · Pin · Lock · Awake · Calendar · Camera · Connections · Settings
+                        // (always last). Buttons turned off in Settings › Top bar are left out, so the rest
+                        // close up; when all of them are on they narrow a little to fit beside the notch.
+                        let items = IslandHeaderItem.visible(hidden: hiddenButtons, mirrorOn: mirrorOn)
+                        ForEach(items) { item in
+                            headerButton(item)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(item.label)
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityIdentifier("island.header.\(item.id)")
                         }
-                        if Defaults[.settingsIconInNotch] && !Defaults[.showMirror] {
-                            HeaderCircleButton(title: "Settings", help: "Settings", tap: {
-                                DispatchQueue.main.async { SettingsWindowController.shared.showWindow() }
-                            }) {
-                                Image(systemName: "gear").foregroundStyle(.white).imageScale(.medium)
-                            }
-                        }
-                        // Hoverbird: connectivity (Wi-Fi / hotspot / Ethernet / Bluetooth) instead of the
-                        // battery — this Mac's battery lives in Home's Batteries card.
-                        ConnectivityHeaderButton()
+                        .environment(\.islandHeaderButtonWidth,
+                                     IslandHeaderItem.buttonWidth(count: items.count, side: buttonSide, spacing: 1))
                     }
                 }
             }
@@ -73,6 +76,22 @@ struct BoringHeader: View {
         }
         .foregroundColor(.gray)
         .environmentObject(vm)
+    }
+
+    @ViewBuilder
+    private func headerButton(_ item: IslandHeaderItem) -> some View {
+        switch item {
+        case .windows: WindowsHeaderButton()
+        case .pin: PinHeaderButton()
+        case .lock: LockHeaderButton()
+        case .awake: AwakeHeaderButton()
+        case .calendar: CalendarHeaderButton()
+        case .camera: CameraHeaderButton()
+        // Connections (Wi-Fi / hotspot / Ethernet / Bluetooth) instead of the battery — this Mac's
+        // battery lives in Home's Batteries card.
+        case .connectivity: ConnectivityHeaderButton()
+        case .settings: SettingsHeaderButton()
+        }
     }
 
     func isHUDType(_ type: SneakContentType) -> Bool {

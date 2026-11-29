@@ -22,10 +22,6 @@ private func footnote(_ text: String) -> some View {
 // MARK: - Island (look & feel)
 
 struct IslandAppearanceSettings: View {
-    @Default(.islandGlassStyle) private var style
-    @Default(.islandExpandedOpacity) private var expandedOpacity
-    @Default(.islandCompactOpacity) private var compactOpacity
-    @Default(.islandBlurStrength) private var blur
     @Default(.islandMotionStyle) private var motion
     @Default(.minimumHoverDuration) private var hoverDelay
     @Default(.islandProximityDistance) private var proximityDistance
@@ -35,31 +31,7 @@ struct IslandAppearanceSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                GlassPreview(style: style, opacity: expandedOpacity, blur: blur)
-                    .frame(height: 120)
-                    .listRowInsets(EdgeInsets())
-                Picker("Style", selection: $style) {
-                    ForEach(IslandGlassStyle.allCases) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }
-                if style != .solid {
-                    LabeledSlider(title: "Expanded transparency", value: Binding(
-                        get: { 1 - expandedOpacity }, set: { expandedOpacity = 1 - $0 }), range: 0...0.7, percent: true)
-                    LabeledSlider(title: "Compact pill transparency", value: Binding(
-                        get: { 1 - compactOpacity }, set: { compactOpacity = 1 - $0 }), range: 0...0.6, percent: true)
-                    Picker("Blur", selection: $blur) {
-                        ForEach(IslandBlurStrength.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    Defaults.Toggle("Glass rim highlight", key: .islandGlassRim)
-                }
-                Defaults.Toggle("Shadow", key: .enableShadow)
-            } header: {
-                Text("Black glass")
-            } footer: {
-                footnote("Transparency lets your wallpaper glow through the island like smoked glass. Keep the compact pill at 0% so it blends with the camera housing, just like iPhone. Liquid Glass uses macOS 26's system glass.")
-            }
+            IslandGlassSection()
 
             Section {
                 Picker("Motion", selection: $motion) {
@@ -105,16 +77,193 @@ struct IslandAppearanceSettings: View {
                 Text("Island behaviour")
             }
 
-            IslandTabsSection()
         }
         .formStyle(.grouped)
         .navigationTitle("Island")
     }
 }
 
-/// Settings › Island › Tabs: turn off tabs you don't use (the others get more room beside the notch).
+// MARK: - Top bar
+
+/// Settings › Top bar: every tab and button in the island's top bar, each with an on/off switch.
+/// The switches change the preview here; the island changes when you press Apply.
+struct IslandTopBarSettings: View {
+    @Default(.islandHiddenTabs) private var savedTabs
+    @Default(.islandHiddenHeaderButtons) private var savedButtons
+    @Default(.showMirror) private var mirrorOn
+    @Default(.boringShelf) private var shelfOn
+    @Default(.aiUsageEnabled) private var aiOn
+    @State private var tabsDraft: [String]?
+    @State private var buttonsDraft: [String]?
+    @State private var applied = false
+
+    private var hiddenTabs: [String] { tabsDraft ?? savedTabs }
+    private var hiddenButtons: [String] { buttonsDraft ?? savedButtons }
+    private var pending: Bool { Set(hiddenTabs) != Set(savedTabs) || Set(hiddenButtons) != Set(savedButtons) }
+
+    var body: some View {
+        Form {
+            Section {
+                TopBarPreview(tabs: previewTabs, buttons: IslandHeaderItem.visible(hidden: hiddenButtons, mirrorOn: mirrorOn))
+                ApplyBar(pending: pending, applied: applied, id: "topbar.top", revert: revert, apply: apply)
+            } footer: {
+                footnote("Switch things off below. The preview changes right away; the island changes when you press Apply.")
+            }
+            IslandTabsSection(hidden: Binding(get: { hiddenTabs }, set: { tabsDraft = $0; applied = false }))
+            IslandHeaderButtonsSection(hidden: Binding(get: { hiddenButtons }, set: { buttonsDraft = $0; applied = false }),
+                                       mirrorOn: mirrorOn)
+            Section {
+                ApplyBar(pending: pending, applied: applied, id: "topbar.bottom", revert: revert, apply: apply)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Top bar")
+    }
+
+    /// The tabs the island would show with the switches as they are now (the same rules as visibleTabs()).
+    private var previewTabs: [TabModel] {
+        let hidden = Set(hiddenTabs)
+        return tabs.filter { tab in
+            if tab.view == .shelf && !shelfOn { return false }
+            if tab.view == .ai && !aiOn { return false }
+            return tab.view == .home || !hidden.contains(tab.id)
+        }
+    }
+
+    private func apply() {
+        Defaults[.islandHiddenTabs] = hiddenTabs
+        Defaults[.islandHiddenHeaderButtons] = hiddenButtons
+        tabsDraft = nil
+        buttonsDraft = nil
+        applied = true
+        IslandPeek.show()
+    }
+
+    private func revert() {
+        tabsDraft = nil
+        buttonsDraft = nil
+        applied = false
+    }
+}
+
+/// A small picture of the island's top bar with the switches as they are now: tabs on the left,
+/// the notch, then the buttons with Settings last.
+private struct TopBarPreview: View {
+    let tabs: [TabModel]
+    let buttons: [IslandHeaderItem]
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14)
+                .fill(Color(white: 0.14))
+            HStack(spacing: 0) {
+                HStack(spacing: 7) {
+                    ForEach(tabs) { tab in Image(systemName: tab.icon).frame(width: 16) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 112)
+                HStack(spacing: 7) {
+                    ForEach(buttons) { item in Image(systemName: item.icon).frame(width: 16) }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8)
+                .fill(Color.black)
+                .frame(width: 96, height: 24)
+        }
+        .frame(height: 34)
+        .font(.system(size: 11.5))
+        .foregroundStyle(Color.white.opacity(0.92))
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Top bar preview: \(tabs.count) tabs, \(buttons.count) buttons")
+    }
+}
+
+/// Apply and Revert for settings that wait for Apply, with a line saying where things stand.
+private struct ApplyBar: View {
+    let pending: Bool
+    let applied: Bool
+    let id: String
+    let revert: () -> Void
+    let apply: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if pending {
+                Label("Not applied yet", systemImage: "circle.dashed").foregroundStyle(.orange)
+            } else if applied {
+                Label("Applied to the island", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Text("Make changes, then press Apply.").foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Revert", action: revert)
+                .disabled(!pending)
+                .accessibilityIdentifier("\(id).revert")
+            Button("Apply", action: apply)
+                .buttonStyle(.borderedProminent)
+                .disabled(!pending)
+                .accessibilityIdentifier("\(id).apply")
+        }
+    }
+}
+
+/// After Apply: opens the island for a moment so the change shows. It stays open if your pointer
+/// is on it or it's pinned.
+@MainActor
+private enum IslandPeek {
+    private static var closeTask: Task<Void, Never>?
+
+    static func show() {
+        NotificationCenter.default.post(name: .islandOpenTab, object: BoringViewCoordinator.shared.currentView)
+        closeTask?.cancel()
+        closeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, !IslandPinState.shared.pinned, !pointerOnIsland() else { return }
+            NotificationCenter.default.post(name: .islandCloseAll, object: nil)
+        }
+    }
+
+    private static func pointerOnIsland() -> Bool {
+        let p = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(p) }) else { return false }
+        let island = NSRect(x: screen.frame.midX - openNotchSize.width / 2, y: screen.frame.maxY - openNotchSize.height - 20,
+                            width: openNotchSize.width, height: openNotchSize.height + 20)
+        return island.contains(p)
+    }
+}
+
+/// The buttons right of the notch. Settings is always shown, last.
+private struct IslandHeaderButtonsSection: View {
+    @Binding var hidden: [String]
+    let mirrorOn: Bool
+
+    var body: some View {
+        Section {
+            ForEach(IslandHeaderItem.allCases.filter(\.canHide)) { item in
+                Toggle(isOn: Binding(
+                    get: { !hidden.contains(item.id) },
+                    set: { on in
+                        if on { hidden.removeAll { $0 == item.id } } else if !hidden.contains(item.id) { hidden.append(item.id) }
+                    })) {
+                    Label(item.label, systemImage: item.icon)
+                }
+                .accessibilityIdentifier("topbar.button.\(item.id)")
+            }
+        } header: {
+            Text("Buttons right of the notch")
+        } footer: {
+            footnote("Settings is always there, last on the right. Turn off the buttons you don't use and the rest close up with no gaps." + (mirrorOn ? "" : " The camera button also needs the mirror turned on."))
+        }
+    }
+}
+
+/// Settings › Top bar › Tabs: turn off tabs you don't use (the others get more room beside the notch).
 private struct IslandTabsSection: View {
-    @Default(.islandHiddenTabs) private var hidden
+    @Binding var hidden: [String]
 
     var body: some View {
         Section {
@@ -126,55 +275,437 @@ private struct IslandTabsSection: View {
                     })) {
                     Label(tab.label, systemImage: tab.icon)
                 }
+                .accessibilityIdentifier("topbar.tab.\(tab.id)")
             }
         } header: {
-            Text("Tabs")
+            Text("Tabs left of the notch")
         } footer: {
             footnote("Home is always there. Tabs share the space left of the notch, so hiding the ones you don't use gives the rest more room. The Shelf tab also needs the shelf turned on.")
         }
     }
 }
 
-/// A sample of the island over a colourful backdrop so transparency is visible.
-private struct GlassPreview: View {
-    let style: IslandGlassStyle
-    let opacity: Double
-    let blur: IslandBlurStrength
+// MARK: - Glass (Settings › Island)
+
+/// Every part of the island's glass, with the Glass Lab's names: presets, glass type, opacity,
+/// frost, tint, edge highlight, gloss, under the notch, text shadow, compact pill and shadow.
+/// Changes show in the preview right away and reach the island when you press Apply.
+private struct IslandGlassSection: View {
+    @Default(.islandGlassStyle) private var style
+    @Default(.islandBlurStrength) private var blur
+    @Default(.islandExpandedOpacity) private var opacity
+    @Default(.islandCompactOpacity) private var compactOpacity
+    @Default(.islandFrost) private var frost
+    @Default(.islandTint) private var tint
+    @Default(.islandGlassRim) private var rimOn
+    @Default(.islandGlassRimStrength) private var rimStrength
+    @Default(.islandGlassGloss) private var gloss
+    @Default(.islandNotchBlend) private var notchBlend
+    @Default(.islandTextShadow) private var textShadow
+    @Default(.enableShadow) private var shadowOn
+    @Default(.islandShadowOpacity) private var shadowOpacity
+    @State private var backdrop: GlassPreviewBackdrop = .page
+    /// Changes not applied yet; nil when the controls show what the island has.
+    @State private var draft: IslandGlassLook?
+    @State private var applied = false
+
+    /// What the island shows now.
+    private var saved: IslandGlassLook {
+        IslandGlassLook(type: IslandGlassType(style: style, blur: blur), opacity: opacity, frost: frost, tint: tint,
+                        rim: rimOn ? rimStrength : 0, gloss: gloss, shadow: shadowOn ? shadowOpacity : 0,
+                        notch: notchBlend, textShadow: textShadow, compact: compactOpacity)
+    }
+    /// What the controls and the preview show.
+    private var look: IslandGlassLook { draft ?? saved }
+    private var pending: Bool { draft.map { !$0.matches(saved) } ?? false }
+
+    var body: some View {
+        Section {
+            VStack(spacing: 8) {
+                GlassPreview(look: look, backdrop: backdrop)
+                    .frame(height: 200)
+                Picker("Behind the island", selection: $backdrop) {
+                    ForEach(GlassPreviewBackdrop.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+            }
+            .padding(.vertical, 4)
+            ApplyBar(pending: pending, applied: applied, id: "glass.top", revert: revert, apply: apply)
+            GlassPresetGrid(current: look, choose: choose)
+            Picker("Glass type", selection: Binding(get: { look.type }, set: { new in
+                edit {
+                    $0.type = new
+                    if new.usesFrost && $0.frost < 0.01 { $0.frost = 1 }
+                }
+            })) {
+                ForEach(IslandGlassType.allCases) { Text($0.rawValue).tag($0) }
+            }
+            if look.type != .solid {
+                LabeledSlider(title: "Opacity", value: binding(\.opacity), range: 0...1, percent: true)
+                if look.type.usesFrost {
+                    LabeledSlider(title: "Frost", value: binding(\.frost), range: 0...1, percent: true)
+                }
+                GlassTintPicker(hex: binding(\.tint))
+                LabeledSlider(title: "Edge highlight", value: binding(\.rim), range: 0...0.6, percent: true)
+                LabeledSlider(title: "Gloss", value: binding(\.gloss), range: 0...0.3, percent: true)
+                Picker("Under the notch", selection: binding(\.notch)) {
+                    ForEach(IslandNotchBlend.allCases) { Text($0.rawValue).tag($0) }
+                }
+                LabeledSlider(title: "Text shadow", value: binding(\.textShadow), range: 0...0.6, percent: true)
+                LabeledSlider(title: "Compact pill opacity", value: binding(\.compact), range: 0.4...1, percent: true)
+            }
+            LabeledSlider(title: "Shadow", value: binding(\.shadow), range: 0...1, percent: true)
+            ApplyBar(pending: pending, applied: applied, id: "glass.bottom", revert: revert, apply: apply)
+        } header: {
+            Text("Glass")
+        } footer: {
+            footnote(look.type.detail + " Changes show in the preview right away and reach the island when you press Apply. Opacity is how dark the glass is: 0% is clear, 100% is solid. Keep the compact pill at 100% so it melts into the camera housing, like iPhone.")
+        }
+    }
+
+    private func edit(_ change: (inout IslandGlassLook) -> Void) {
+        var next = look
+        change(&next)
+        draft = next
+        applied = false
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<IslandGlassLook, Value>) -> Binding<Value> {
+        Binding(get: { look[keyPath: path] }, set: { value in edit { $0[keyPath: path] = value } })
+    }
+
+    /// A preset fills in every setting. Solid black only changes the type and shadow, so your
+    /// glass settings come back if you switch to glass again.
+    private func choose(_ preset: IslandGlassPreset) {
+        if preset.look.type == .solid {
+            edit {
+                $0.type = .solid
+                $0.shadow = preset.look.shadow
+            }
+        } else {
+            draft = preset.look
+            applied = false
+        }
+    }
+
+    private func apply() {
+        guard let next = draft else { return }
+        next.save()
+        draft = nil
+        applied = true
+        IslandPeek.show()
+    }
+
+    private func revert() {
+        draft = nil
+        applied = false
+    }
+}
+
+/// The Glass Lab's looks; one click fills in every setting (Apply puts it on the island). The look
+/// the controls show is outlined.
+private struct GlassPresetGrid: View {
+    let current: IslandGlassLook
+    let choose: (IslandGlassPreset) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Start from a look")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                ForEach(IslandGlassPreset.all) { preset in
+                    let on = preset.look.matches(current)
+                    Button { choose(preset) } label: {
+                        VStack(spacing: 3) {
+                            GlassSwatch(look: preset.look).frame(height: 28)
+                            Text(preset.name).font(.caption.weight(.semibold)).lineLimit(1)
+                            Text(preset.note).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .padding(6)
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: on ? 1.5 : 1))
+                        .contentShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(preset.name): \(preset.note)")
+                    .accessibilityIdentifier("glass.preset." + preset.name.lowercased().replacingOccurrences(of: " ", with: "-"))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A tiny picture of a look: colour stripes behind its blur and tint.
+private struct GlassSwatch: View {
+    let look: IslandGlassLook
+
+    private var blurRadius: CGFloat {
+        switch look.type {
+        case .solid, .tinted: return 0
+        case .smoked: return 2.5 * look.frost
+        case .frosted: return 4 * look.frost
+        case .liquid: return 1.7
+        case .liquidClear: return 0.5
+        }
+    }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.purple, .blue, .teal, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
-            HStack(spacing: 14) {
-                ForEach(0..<6) { i in
-                    Image(systemName: ["music.note", "calendar", "star.fill", "heart.fill", "bolt.fill", "leaf.fill"][i])
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.9))
-                }
+            HStack(spacing: 0) {
+                Color(red: 1, green: 0.48, blue: 0.66)
+                Color.white
+                Color(red: 0.36, green: 0.42, blue: 1)
+                Color(red: 1, green: 0.82, blue: 0.48)
+                Color(red: 0.09, green: 0.78, blue: 0.75)
             }
-            ZStack {
-                if style != .solid && blur != .off {
-                    Rectangle().fill(blur == .strong ? .ultraThinMaterial : .ultraThinMaterial)
-                        .environment(\.colorScheme, .dark)
-                        .opacity(blur == .strong ? 1 : 0.6)
-                }
-                Color.black.opacity(style == .solid ? 1 : opacity)
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [.orange, .pink], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 34, height: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Now Playing").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                        Text("Artist").font(.system(size: 11)).foregroundStyle(.gray)
-                    }
-                    Spacer()
-                    Image(systemName: "pause.fill").foregroundStyle(.white)
-                }
-                .padding(.horizontal, 16)
+            .blur(radius: blurRadius)
+            if look.type == .solid {
+                Color.black
+            } else {
+                IslandTint.color(look.tint).opacity(look.opacity)
             }
-            .frame(width: 300, height: 62)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(style == .solid ? 0 : 0.18), lineWidth: 1))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .bottom) {
+            if look.type != .solid && look.rim > 0.004 {
+                Rectangle().fill(.white.opacity(min(0.6, look.rim * 1.6))).frame(height: 1).padding(.horizontal, 4)
+            }
+        }
+    }
+}
+
+/// Tint: Black, Graphite, Midnight, or any colour from the colour panel.
+private struct GlassTintPicker: View {
+    @Binding var hex: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Tint")
+            Spacer()
+            ForEach(IslandTint.named, id: \.hex) { tint in
+                let on = IslandTint.normalized(hex) == tint.hex
+                Button { hex = tint.hex } label: {
+                    Circle().fill(IslandTint.color(tint.hex))
+                        .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
+                        .frame(width: 18, height: 18)
+                        .padding(3)
+                        .overlay(Circle().stroke(Color.accentColor, lineWidth: 2).opacity(on ? 1 : 0))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(tint.name)
+                .accessibilityLabel(tint.name)
+                .accessibilityIdentifier("glass.tint." + tint.name.lowercased())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            ColorPicker("Custom tint", selection: Binding(
+                get: { IslandTint.color(hex) },
+                set: { if let new = IslandTint.hex(from: $0) { hex = new } }), supportsOpacity: false)
+                .labelsHidden()
+                .help("Pick any tint colour")
+            Text(IslandTint.name(hex) == "Custom" ? (IslandTint.normalized(hex) ?? hex) : IslandTint.name(hex))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(minWidth: 70, alignment: .trailing)
+        }
+    }
+}
+
+private enum GlassPreviewBackdrop: String, CaseIterable, Identifiable {
+    case page = "Web page"
+    case code = "Code"
+    case wallpaper = "Wallpaper"
+    var id: String { rawValue }
+}
+
+/// The open island at its real proportions over a window, drawn with the current look so every
+/// glass setting shows at once. Uses in-window blur and glass; the real island blurs the screen.
+private struct GlassPreview: View {
+    let look: IslandGlassLook
+    let backdrop: GlassPreviewBackdrop
+    private static let canvas = CGSize(width: 760, height: 290)
+
+    var body: some View {
+        GeometryReader { geo in
+            let k = min(geo.size.width / Self.canvas.width, geo.size.height / Self.canvas.height)
+            ZStack(alignment: .top) {
+                behind
+                island
+                UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9)
+                    .fill(.black)
+                    .frame(width: 205, height: 38)
+            }
+            .frame(width: Self.canvas.width, height: Self.canvas.height, alignment: .top)
+            .clipped()
+            .scaleEffect(k)
+            .frame(width: Self.canvas.width * k, height: Self.canvas.height * k)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Preview of the island's glass")
+    }
+
+    @ViewBuilder private var behind: some View {
+        switch backdrop {
+        case .page: page
+        case .code: code
+        case .wallpaper: wallpaper
+        }
+    }
+
+    private var island: some View {
+        let shape = NotchShape(topCornerRadius: cornerRadiusInsets.opened.top, bottomCornerRadius: cornerRadiusInsets.opened.bottom)
+        let solid = look.type == .solid
+        return ZStack {
+            glass
+            if solid {
+                Color.black
+            } else {
+                IslandTint.color(look.tint).opacity(look.opacity)
+                IslandGlassFinish(gloss: look.gloss, blend: look.notch, notchHeight: 38)
+            }
+            sampleContent
+                .shadow(color: .black.opacity(solid ? 0 : look.textShadow), radius: !solid && look.textShadow > 0.001 ? 2.5 : 0)
+        }
+        .frame(width: openNotchSize.width, height: openNotchSize.height)
+        .clipShape(shape)
+        .overlay {
+            if !solid && look.rim > 0.004 {
+                shape.stroke(LinearGradient.islandRim(look.rim), lineWidth: 1)
+            }
+        }
+        .shadow(color: .black.opacity(look.shadow), radius: look.shadow > 0.004 ? 6 : 0)
+    }
+
+    @ViewBuilder private var glass: some View {
+        switch look.type {
+        case .solid, .tinted:
+            EmptyView()
+        case .smoked:
+            Rectangle().fill(.thinMaterial).environment(\.colorScheme, .dark).opacity(look.frost)
+        case .frosted:
+            Rectangle().fill(.regularMaterial).environment(\.colorScheme, .dark).opacity(look.frost)
+        case .liquid, .liquidClear:
+            if #available(macOS 26.0, *) {
+                Color.clear.glassEffect(look.type == .liquidClear ? Glass.clear.tint(.black.opacity(0.12)) : Glass.regular.tint(.black.opacity(0.35)),
+                                        in: Rectangle())
+            } else {
+                Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            }
+        }
+    }
+
+    private var sampleContent: some View {
+        VStack(spacing: 0) {
+            HStack {
+                HStack(spacing: 10) {
+                    ForEach(["house.fill", "tray", "doc.on.clipboard", "camera.viewfinder", "bell", "timer"], id: \.self) { Image(systemName: $0) }
+                }
+                Spacer()
+                HStack(spacing: 10) {
+                    ForEach(["rectangle.split.2x1", "pin.fill", "lock", "cup.and.saucer", "calendar", "wifi"], id: \.self) { name in
+                        Image(systemName: name).foregroundStyle(name == "pin.fill" ? Color.orange : Color.white)
+                    }
+                }
+            }
+            .font(.system(size: 13))
+            .frame(height: 38)
+            HStack(spacing: 16) {
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.42, blue: 0.42), Color(red: 0.71, green: 0.36, blue: 0.96), Color(red: 0.18, green: 0.55, blue: 1)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 90, height: 90)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Glass Horizons").font(.system(size: 15, weight: .semibold))
+                    Text("Aurora Fields · Night Drive").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.62))
+                    Capsule().fill(.white.opacity(0.22)).frame(height: 4)
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 120, height: 4) }
+                    HStack { Text("1:24"); Spacer(); Text("3:52") }
+                        .font(.system(size: 10.5)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
+                    HStack(spacing: 30) {
+                        Image(systemName: "backward.fill")
+                        Image(systemName: "pause.fill").font(.system(size: 20))
+                        Image(systemName: "forward.fill")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.top, 10)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 31)
+        .foregroundStyle(.white)
+    }
+
+    private var page: some View {
+        ZStack(alignment: .topLeading) {
+            Color.white
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    ForEach(["Twelve hours on the slowest train", "Inbox (3)", "Adopting Liquid Glass", "Weekend weather"], id: \.self) { title in
+                        Text(title).font(.system(size: 12.5)).lineLimit(1)
+                            .padding(.horizontal, 10).frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.07)))
+                    }
+                }
+                Text("RAIL JOURNEYS · 9 MIN READ").font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(Color(red: 0.76, green: 0.25, blue: 0.05))
+                Text("Twelve hours on the slowest train in the Alps").font(.custom("Georgia", size: 32).bold())
+                Text("The line climbs more than 1,800 metres on steel wheels alone.").font(.custom("Georgia", size: 16))
+                HStack(spacing: 0) { Color.pink; Color.blue; Color.yellow; Color.teal; Color.orange }.frame(height: 36)
+            }
+            .foregroundStyle(.black)
+            .padding(.top, 46)
+            .padding(.horizontal, 50)
+        }
+    }
+
+    private static let codeLines = [
+        "struct IslandBackground: View {",
+        "    let isOpen: Bool",
+        "    @Default(.islandGlassStyle) private var style",
+        "    @Default(.islandExpandedOpacity) private var opacity",
+        "    var body: some View {",
+        "        ZStack {",
+        "            glassLayer",
+        "            tintColor.opacity(tint)",
+        "        }",
+        "    }",
+        "}",
+    ]
+
+    private var code: some View {
+        ZStack(alignment: .topLeading) {
+            Color(red: 0.12, green: 0.12, blue: 0.15)
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(Self.codeLines.enumerated()), id: \.offset) { i, line in
+                    HStack(spacing: 18) {
+                        Text("\(i + 1)").foregroundStyle(Color(white: 0.4)).frame(width: 22, alignment: .trailing)
+                        Text(line).foregroundStyle(i % 3 == 0 ? Color(red: 1, green: 0.48, blue: 0.71)
+                            : i % 3 == 1 ? Color(red: 0.5, green: 0.82, blue: 1) : Color(white: 0.85))
+                    }
+                }
+            }
+            .font(.system(size: 13, design: .monospaced))
+            .padding(.top, 44)
+            .padding(.leading, 40)
+        }
+    }
+
+    private var wallpaper: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.11, green: 0.12, blue: 0.29), Color(red: 0.05, green: 0.07, blue: 0.14), Color(red: 0.17, green: 0.07, blue: 0.25)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color(red: 0.36, green: 0.42, blue: 1)).frame(width: 360).blur(radius: 60).offset(x: -220, y: -90)
+            Circle().fill(Color(red: 1, green: 0.48, blue: 0.66)).frame(width: 300).blur(radius: 60).offset(x: 240, y: -110)
+            Circle().fill(Color(red: 0.09, green: 0.78, blue: 0.75)).frame(width: 340).blur(radius: 70).offset(x: 80, y: 170)
+        }
     }
 }
 
@@ -197,8 +728,10 @@ struct LabeledSlider: View {
             }
             if let step {
                 Slider(value: $value, in: range, step: step)
+                    .accessibilityIdentifier("slider.\(title)")
             } else {
                 Slider(value: $value, in: range)
+                    .accessibilityIdentifier("slider.\(title)")
             }
         }
     }

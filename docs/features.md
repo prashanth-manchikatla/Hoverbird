@@ -23,8 +23,13 @@ tuned or switched off.
 
 ## The island
 
-- **Black glass** with an adjustable tint, optional macOS 26 **Liquid Glass** and a subtle glass rim. The compact
-  pill stays solid black so it melts into the camera housing.
+- **Glass you can see through** (*Settings › Island › Glass*): eight looks to start from (Solid black, Black
+  glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight), then every part of it: the glass
+  type (including macOS 26's Liquid Glass and its clear variant), opacity from clear to solid, frost, tint
+  (black, graphite, midnight or any colour), edge highlight, gloss, a soft fade or a black header under the
+  notch, text shadow and shadow. A live preview shows it over a web page, code or wallpaper; **Apply** puts it on
+  the island and opens the island for a moment so you can see it. The compact pill stays solid black by default
+  so it melts into the camera housing.
 - **Wings:** opening, a bird opens its wings and lower body beside the notch — coverts, secondaries, then the
   primaries fanning out, with real feather detail — and then the island's glass fills out from the bird itself
   until the bird has become the island. A few loose feathers drift down as it settles. Closing runs it backwards
@@ -32,10 +37,12 @@ tuned or switched off.
   Smooth and Snappy; Reduce Motion uses the plain spring too.
 - **Opening:** hover the notch, flick the pointer to the top edge for an instant open, or swipe down
   with two fingers (up to close). The pill grows slightly as the pointer approaches. **Pin** keeps it open.
-- **Header:** Windows · Pin · Lock · Awake · Calendar · Camera · Connectivity.
+- **Header:** Windows · Pin · Lock · Awake · Calendar · Camera · Connections · **Settings** (always last).
 - **Tabs:** Home · Shelf · Clipboard · Capture · Notifications · Timer · Notes · AI Usage · Shortcuts ·
-  Monitor. Tab buttons share the space beside the notch; hide the ones you don't use in
-  *Settings › Island › Tabs*.
+  Monitor. Tab buttons share the space beside the notch.
+- **Top bar** (*Settings › Top bar*): a switch for every tab and button. What you turn off leaves no gap; the
+  rest close up, and with every button on they narrow a little so they still fit beside the notch. A small
+  preview shows the bar before you press **Apply**.
 - Can hide itself from screenshots and screen sharing (*Settings › Island*).
 
 ## Live Activities

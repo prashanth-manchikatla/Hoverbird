@@ -29,6 +29,7 @@ struct ContentView: View {
     /// Over the lock screen the island shows nothing personal (IslandLockScreen).
     @ObservedObject var lockScreen = IslandLockScreen.shared
     @Default(.islandMotionStyle) var motionStyle
+    @Default(.islandShadowOpacity) var islandShadowOpacity
     @State private var pillWidth: CGFloat = 0
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
@@ -172,7 +173,7 @@ struct ContentView: View {
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
                     // With wings, the glass, rim and shadow come from IslandWingsLayer while it's shown.
-                    .background { if !wingsActive { IslandBackground(isOpen: vm.notchState == .open) } }
+                    .background { if !wingsActive { IslandBackground(isOpen: vm.notchState == .open, notchHeight: vm.effectiveClosedNotchHeight) } }
                     .clipShape(currentNotchShape)
                     .overlay { if !wingsActive { IslandRim(shape: currentNotchShape, visible: vm.notchState == .open) } }
                     .background(GeometryReader { geo in
@@ -188,7 +189,7 @@ struct ContentView: View {
                     }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow] && !wingsActive)
-                            ? .black.opacity(0.7) : .clear, radius: Defaults[.cornerRadiusScaling] ? 6 : 4
+                            ? .black.opacity(islandShadowOpacity) : .clear, radius: Defaults[.cornerRadiusScaling] ? 6 : 4
                     )
                     .padding(
                         .bottom,
@@ -454,6 +455,8 @@ struct ContentView: View {
                           BoringFaceAnimation()
                        } else if vm.notchState == .open {
                            BoringHeader()
+                               // Text shadow only on the open island; the closed pill is untouched.
+                               .modifier(IslandTextShadow(isOpen: true))
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
                                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
                                .transition(wingsEnabled ? .wingReveal : .opacity)
@@ -547,6 +550,7 @@ struct ContentView: View {
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
+                .modifier(IslandTextShadow(isOpen: true))
                 .transition(wingsEnabled ? .wingReveal : .scale(scale: 0.8, anchor: .top)
                     .combined(with: .opacity)
                     .animation(.smooth(duration: 0.35))

@@ -160,6 +160,18 @@ struct HoverNameTag: View {
     }
 }
 
+private struct IslandHeaderButtonWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 26
+}
+
+extension EnvironmentValues {
+    /// Width of each top-bar button; the header narrows it when many buttons share the space.
+    var islandHeaderButtonWidth: CGFloat {
+        get { self[IslandHeaderButtonWidthKey.self] }
+        set { self[IslandHeaderButtonWidthKey.self] = newValue }
+    }
+}
+
 struct HeaderCircleButton<Label: View>: View {
     var title: String? = nil
     let help: String
@@ -170,6 +182,7 @@ struct HeaderCircleButton<Label: View>: View {
     @ViewBuilder var label: () -> Label
     @State private var hovering = false
     @State private var suppressTap = false
+    @Environment(\.islandHeaderButtonWidth) private var width
 
     var body: some View {
         ZStack {
@@ -177,7 +190,7 @@ struct HeaderCircleButton<Label: View>: View {
             // The section this button opened: the hummingbird's plumage.
             if selected { PlumageCapsule() }
         }
-            .frame(width: 26, height: 28)
+            .frame(width: width, height: 28)
             .overlay { label() }
             .overlay(alignment: .bottom) {
                 if hovering, let title {
@@ -205,6 +218,17 @@ struct HeaderCircleButton<Label: View>: View {
                 }
             }
             .help(help)
+    }
+}
+
+/// The last button on the right: opens Settings.
+struct SettingsHeaderButton: View {
+    var body: some View {
+        HeaderCircleButton(title: "Settings", help: "Hoverbird Settings", tap: {
+            DispatchQueue.main.async { SettingsWindowController.shared.showWindow() }
+        }) {
+            Image(systemName: "gearshape").foregroundStyle(.white).imageScale(.medium)
+        }
     }
 }
 

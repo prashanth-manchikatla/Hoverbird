@@ -415,8 +415,10 @@ struct IslandWingsLayer: View, Animatable {
 
     @State private var field = WingFillField()
     @Default(.islandGlassRim) private var rimEnabled
+    @Default(.islandGlassRimStrength) private var rimStrength
     @Default(.islandGlassStyle) private var glassStyle
     @Default(.enableShadow) private var shadowEnabled
+    @Default(.islandShadowOpacity) private var shadowOpacity
 
     var animatableData: CGFloat {
         get { progress }
@@ -437,7 +439,7 @@ struct IslandWingsLayer: View, Animatable {
         let pillPath = BirdWings.pillPath(pill)
         ZStack(alignment: .top) {
             ZStack {
-                IslandBackground(isOpen: true)
+                IslandBackground(isOpen: true, notchHeight: pill.height, height: BirdWings.height)
                 // Solid black at the very start and end, like the closed pill it grows from.
                 Color.black.opacity(Double(1 - smooth(0, 0.3, clamp(p))))
             }
@@ -475,7 +477,7 @@ struct IslandWingsLayer: View, Animatable {
                     .frame(width: BirdWings.width, height: BirdWings.canvasHeight)
                 }
             }
-            .shadow(color: shadowEnabled ? .black.opacity(0.7 * Double(smooth(0.05, 0.4, clamp(p)))) : .clear,
+            .shadow(color: shadowEnabled ? .black.opacity(shadowOpacity * Double(smooth(0.05, 0.4, clamp(p)))) : .clear,
                     radius: Defaults[.cornerRadiusScaling] ? 6 : 4)
 
             if !pose.isEmpty, detail > 0.002 {
@@ -493,11 +495,7 @@ struct IslandWingsLayer: View, Animatable {
 
             if rimEnabled, glassStyle != .solid, p > 0.93 {
                 NotchShape(topCornerRadius: cornerRadiusInsets.opened.top, bottomCornerRadius: cornerRadiusInsets.opened.bottom)
-                    .stroke(LinearGradient(stops: [
-                        .init(color: .white.opacity(0.0), location: 0.0),
-                        .init(color: .white.opacity(0.10), location: 0.55),
-                        .init(color: .white.opacity(0.22), location: 1.0),
-                    ], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    .stroke(LinearGradient.islandRim(rimStrength), lineWidth: 1)
                     .frame(width: BirdWings.width, height: BirdWings.height)
                     .opacity(Double(smooth(0.93, 1, clamp(p))))
             }

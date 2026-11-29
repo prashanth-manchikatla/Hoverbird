@@ -14,6 +14,8 @@ import SwiftUI
 enum IslandGlassStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
     case blackGlass = "Black glass"
     case liquidGlass = "Liquid Glass"
+    /// macOS 26's clear Liquid Glass: the most see-through.
+    case liquidGlassClear = "Liquid Glass Clear"
     case solid = "Solid black"
     var id: String { rawValue }
 }
@@ -30,6 +32,17 @@ enum IslandBlurStrength: String, CaseIterable, Identifiable, Defaults.Serializab
         case .strong: return .hudWindow
         }
     }
+}
+
+/// How the top of the open island meets the camera notch, which is always black hardware.
+enum IslandNotchBlend: String, CaseIterable, Identifiable, Defaults.Serializable {
+    /// Glass all the way up; the notch shows as a dark tab in it.
+    case none = "Glass to the top"
+    /// Black at the top, fading into the glass, so the notch's edge is soft.
+    case fade = "Soft fade"
+    /// A black header row as tall as the notch, so the notch disappears into it.
+    case band = "Black header"
+    var id: String { rawValue }
 }
 
 enum IslandMotionStyle: String, CaseIterable, Identifiable, Defaults.Serializable {
@@ -92,7 +105,21 @@ extension Defaults.Keys {
     /// Black tint of the compact pill. 1.0 blends perfectly with the camera housing.
     static let islandCompactOpacity = Key<Double>("islandCompactOpacity", default: 1.0)
     static let islandBlurStrength = Key<IslandBlurStrength>("islandBlurStrength", default: .strong)
+    /// How much of the blur shows for Black glass with Blur on (the blur view's alpha; 1 = full blur).
+    static let islandFrost = Key<Double>("islandFrost", default: 1.0)
+    /// Tint colour of the open glass, "#RRGGBB". The closed pill always stays black for the notch.
+    static let islandTint = Key<String>("islandTint", default: IslandTint.black)
     static let islandGlassRim = Key<Bool>("islandGlassRim", default: true)
+    /// Brightest white of the glass rim (its bottom edge); the sides get about 45% of it.
+    static let islandGlassRimStrength = Key<Double>("islandGlassRimStrength", default: 0.22)
+    /// A soft white reflection across the open glass (0 = none).
+    static let islandGlassGloss = Key<Double>("islandGlassGloss", default: 0)
+    /// How the open glass meets the camera notch.
+    static let islandNotchBlend = Key<IslandNotchBlend>("islandNotchBlend", default: .none)
+    /// A faint dark halo behind the open island's labels and icons, for bright windows behind the glass (0 = off).
+    static let islandTextShadow = Key<Double>("islandTextShadow", default: 0)
+    /// Darkness of the open island's drop shadow while Shadow is on.
+    static let islandShadowOpacity = Key<Double>("islandShadowOpacity", default: 0.7)
     static let islandMotionStyle = Key<IslandMotionStyle>("islandMotionStyle", default: .wings)
 
     // MARK: Island behaviour
@@ -102,8 +129,10 @@ extension Defaults.Keys {
     static let islandTopEdgeOpen = Key<Bool>("islandTopEdgeOpen", default: true)
     /// Extra distance (points) around the notch that counts as "near".
     static let islandProximityDistance = Key<Double>("islandProximityDistance", default: 70)
-    /// Tabs you turned off in Settings › Island › Tabs (TabModel ids; Home is always shown).
+    /// Tabs you turned off in Settings › Top bar (TabModel ids; Home is always shown).
     static let islandHiddenTabs = Key<[String]>("islandHiddenTabs", default: [])
+    /// Top-bar buttons turned off in Settings › Top bar (IslandHeaderItem ids). Settings can't be hidden.
+    static let islandHiddenHeaderButtons = Key<[String]>("islandHiddenHeaderButtons", default: [])
 
     // MARK: Awake (keep the Mac awake)
     static let awakeKeepDisplayOn = Key<Bool>("awakeKeepDisplayOn", default: true)
@@ -193,4 +222,60 @@ enum IslandPaths {
 extension Notification.Name {
     /// Posted to ask every notch to open on a specific tab (object: NotchViews).
     static let islandOpenTab = Notification.Name("Hoverbird.openTab")
+}
+
+// MARK: - Top bar buttons
+
+/// The buttons right of the notch, in order. Settings is always there and always last; the others
+/// can be turned off in Settings › Top bar, and the rest close up with no gaps.
+enum IslandHeaderItem: String, CaseIterable, Identifiable {
+    case windows, pin, lock, awake, calendar, camera, connectivity, settings
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .windows: return "Windows"
+        case .pin: return "Pin"
+        case .lock: return "Lock"
+        case .awake: return "Awake"
+        case .calendar: return "Calendar"
+        case .camera: return "Camera mirror"
+        case .connectivity: return "Connections"
+        case .settings: return "Settings"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .windows: return "uiwindow.split.2x1"
+        case .pin: return "pin"
+        case .lock: return "lock"
+        case .awake: return "cup.and.saucer"
+        case .calendar: return "calendar"
+        case .camera: return "web.camera"
+        case .connectivity: return "wifi"
+        case .settings: return "gearshape"
+        }
+    }
+
+    /// Settings is the way in to all of this, so it can't be turned off.
+    var canHide: Bool { self != .settings }
+
+    /// Each button's width when `count` of them share `side` points with `spacing` between them:
+    /// the usual 26 pt when they fit, narrower (down to 20) when they don't.
+    static func buttonWidth(count: Int, side: CGFloat, spacing: CGFloat) -> CGFloat {
+        guard count > 0 else { return 26 }
+        let fit = ((side - spacing * CGFloat(count - 1)) / CGFloat(count)).rounded(.down)
+        return max(20, min(26, fit))
+    }
+
+    /// The buttons to show, in order. Camera also needs the mirror turned on.
+    static func visible(hidden: [String], mirrorOn: Bool) -> [IslandHeaderItem] {
+        let hidden = Set(hidden)
+        return allCases.filter { item in
+            if item == .camera && !mirrorOn { return false }
+            return !item.canHide || !hidden.contains(item.id)
+        }
+    }
 }
