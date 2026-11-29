@@ -1,9 +1,10 @@
 # Security policy
 
 Hoverbird uses powerful macOS permissions — Accessibility, Screen Recording, Camera, Microphone,
-Automation, Calendars, Location and Bluetooth — and, if you opt in, the sign-in of AI command-line tools
-to show your usage limits. We take reports about any of that seriously. How Hoverbird protects those
-permissions and your data: [docs/security.md](docs/security.md).
+Automation, Calendars, Location, Bluetooth, and Full Disk Access if you turn on Cinema's *Reuse my browser
+sign-in* — and, if you opt in, the sign-in of AI command-line tools to show your usage limits. We take
+reports about any of that seriously. How Hoverbird protects those permissions and your data:
+[docs/security.md](docs/security.md).
 
 ## Supported versions
 
@@ -32,7 +33,8 @@ anonymous.
   data — for example code running inside Hoverbird, commands Hoverbird accepts from other apps, pages in
   the Theater reaching other sites, the camera or your location, or the island over the lock screen.
 - Leaks of data Hoverbird handles: clipboard history, notifications and one-time codes, notes, AI usage
-  logs, the Theater's sign-ins, diagnostics files, or the AI sign-ins and API keys used by AI Usage.
+  logs, the Theater's sign-ins (including ones reused from your browser), diagnostics files, or the AI
+  sign-ins and API keys used by AI Usage.
 - Network requests that send data somewhere [docs/privacy.md](docs/privacy.md) doesn't describe.
 - Release integrity: a release that doesn't match its attestation, or a way to publish one that
   bypasses the release workflow's checks.

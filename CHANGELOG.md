@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Cinema picture-in-picture:** leave the full-screen Theater (Esc or Minimize) and the film keeps playing in a
+  small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it anywhere,
+  shove it past any edge to tuck it to a sliver (hover to peek, click to pull it back), click it to go back to
+  full screen, or close just the floating window — the film carries on where you were watching it. OTT only;
+  YouTube never uses the Theater.
 - **Wings:** the island opens like a bird spreading its wings — real feathers, coverts to primaries, with the
   lower body and tail — then the island's glass fills out from the bird until it becomes the island; closing
   folds it back into the notch. It's the new default; *Settings › Island › Motion* keeps the plain springs.
@@ -66,6 +71,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Cinema: moving Netflix into the Theater started paused, at Netflix's own bookmark; it now continues at
   the same second, playing. The Theater no longer opens in Fit (its picture is the same as normal full
   screen), and picture modes no longer resize the trailer in a page's header.
+- Cinema: with JioHotstar (or anything else) playing in Safari, Brave or Chrome, Fill, Smart and Stretch asked
+  for a hidden browser setting ("Allow JavaScript from Apple Events", which Safari only turns on with Touch ID
+  or your password). Nothing needs to be set now: choosing a mode moves the video into the Theater, at the
+  same second, still playing — JioHotstar signs in there once by scanning its QR code with your iPhone.
+- Cinema: the Theater is a separate browser, so streaming services asked you to sign in there again — a second
+  login that counts as another device on your plan (JioHotstar's Super plan allows only two at once). With
+  "Reuse my browser sign-in" (Settings › Cinema) and Full Disk Access granted once, the Theater reuses the
+  sign-in you already have in Safari — its cookies and, for sites that keep their token in the page such as
+  JioHotstar, that page storage too — so the service sees one browser and one device, with no extra login.
+  Hoverbird only reads the streaming site you open, never changes your browser, never reads any Keychain, and
+  never asks for your Mac's password. Reusing a Chrome or Brave sign-in is coming next.
 - AI Usage showed the Claude plan you signed in with (Pro after an upgrade to Max); the plan now comes from
   the account profile Claude Code keeps current.
 - Copy OTP missed a code followed by a full stop or a comma ("Your code is 482913. Don't share it.").

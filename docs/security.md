@@ -8,7 +8,8 @@ To report a problem, see [SECURITY.md](../SECURITY.md); for every file and netwo
 ## What's worth protecting
 
 - **The permissions you grant.** Accessibility can read and drive every app; Screen Recording sees your
-  screen; then Camera, Microphone, Automation (Apple Events), Calendars and Location.
+  screen; then Camera, Microphone, Automation (Apple Events), Calendars, Location — and Full Disk Access
+  if you turn on Cinema's *Reuse my browser sign-in*.
 - **What Hoverbird sees**: notifications (one-time codes included), clipboard history, notes, AI prompts
   and usage, the Theater's sign-ins, and — only if you turn on live limits — Claude Code's sign-in.
 
@@ -47,7 +48,7 @@ whose folders are readable only by you:
 | Notes | — |
 | Diagnostics | Only when you export them; your name, this Mac's name, Wi-Fi network, devices, e-mail addresses, phone numbers and long numbers are masked, and Notification Center appears only as structure |
 | Debug logs (`*-debug.txt`) | Only while a debug switch in `tuning.json` is on |
-| The Theater's website data | Your Theater sign-ins |
+| The Theater's website data | Your Theater sign-ins. Sign-ins copied from your browser stay in memory and are never written |
 | `Theater/webcrypto.key` | The key WebKit uses for keys that pages store (Netflix's) |
 | API keys | In the Keychain, on this Mac only |
 | Claude Code's sign-in | Never stored; read through `/usr/bin/security` only while live limits are on, never refreshed |
@@ -70,6 +71,9 @@ The Theater is a full-screen browser without an address bar, signed in to your s
 - on a sign-in page, the note under the notch shows the page's address — taken from the web view, which a
   page can't fake — and warns if it isn't secure;
 - pages never get the camera, the microphone or your location;
+- *Reuse my browser sign-in* (off until you turn it on, needs Full Disk Access) copies only the
+  service's own cookies and local storage — never anything under a suffix shared by unrelated sites,
+  like `co.uk` or `gov.in` — and keeps them in memory;
 - *Keep sign-ins for 30 days* (off until you turn it on) keeps the sign-ins a site would end when
   Hoverbird quits;
 - a page that keeps crashing is reloaded at most three times a minute.
@@ -81,6 +85,14 @@ artwork), timers and focus, charging, and the recording and microphone indicator
 nothing personal; an open island closes when the Mac locks, and the camera stops. *Hide Hoverbird from screenshots & screen sharing* covers every Hoverbird
 window. It's off by default, because people screenshot the island; turn it on before you share your
 screen if your notifications or clipboard might show.
+
+The Cinema mini player floats on its own window layer, above your Spaces and full-screen apps but below
+the lock screen and macOS's password prompts, so those always cover it. It also leaves the screen when the
+Mac locks, the display sleeps, the screen saver starts or another user takes over the screen, and it comes
+back only after macOS confirms the screen is unlocked. Hoverbird reaches that layer through undocumented
+SkyLight functions (`SLSMainConnectionID`, `SLSSpaceCreate`, `SLSSpaceSetAbsoluteLevel`, `SLSShowSpaces`,
+`SLSSpaceAddWindowsAndRemoveFromSpaces`, `SLSRemoveWindowsFromSpaces`), looked up while it runs. If a macOS
+update removes one, the mini player still works but slides with the Space instead of staying put.
 
 ## Releases and the supply chain
 

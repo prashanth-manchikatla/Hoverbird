@@ -73,17 +73,25 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   area. "Full 1.54:1" moves what's playing into Hoverbird's own window over the whole display, beside
   the notch too, the way VLC's full screen works: the same title, at the same second, still playing.
   Netflix and Prime Video play there with FairPlay. You sign in once per service and stay signed in, even
-  where a site would forget you at quit (Settings › Cinema can sign you out); Netflix's "Who's watching?"
-  is answered with your profile; the Theater never asks for your Mac's password. Leave with Esc (it works
+  where a site would forget you at quit (Settings › Cinema can sign you out) — JioHotstar by scanning its QR
+  code with your iPhone, no OTP; Netflix's "Who's watching?" is answered with your profile; the Theater never
+  asks for your Mac's password. Leave with Esc (it works
   even when another app has the keyboard), the Leave Theater button in the top-left corner, or the
   island; A changes the picture, and a note under the notch says what it trims.
+- **Picture-in-picture:** leave the full-screen Theater (Esc or the Minimize button) and the film keeps playing
+  in a small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it
+  anywhere, shove it past any edge to tuck it to a sliver (hover to peek, click to pull it back), click it to go
+  back to full screen, or close only the floating window — the film carries on where you were watching it. It
+  applies to OTT films only; YouTube never uses the Theater.
 - **Fit / Fill / Smart / Stretch + Zoom:** like VLC. On the Theater's 1.54:1 screen a 16:9 show: Fit keeps
   the whole picture (thin bars); Fill zooms ×1.16 (about 7 % trimmed per side); **Smart** (the default)
   splits the difference — about 4 % trimmed per side and 8 % taller; Stretch trims nothing and makes it
   16 % taller. The Netflix web app and the Prime Video app can't be resized by other apps, so choosing a mode
   there moves the video into the Theater — from the Prime Video app straight to the same title, at the same
-  moment. Players that keep their video in a 16:9 frame (Prime Video) are handled too. The modes also work in
-  a Safari or Chrome-family tab in normal full screen after you turn on "Allow JavaScript from Apple Events".
+  moment. Players that keep their video in a 16:9 frame (Prime Video) are handled too. Nothing needs to be set
+  up: playing in Safari, Brave or Chrome (JioHotstar, for one), a mode moves the video into the Theater as well,
+  at the same second. Only to keep a browser's own full screen do the modes need its hidden developer option
+  "Allow JavaScript from Apple Events" (Settings › Cinema says where it is).
 
 ## AI Usage
 
