@@ -63,7 +63,10 @@ enum CinemaMiniSpace {
         let cid = mainConn()
         let space = create(cid, 1, 0)
         guard space != 0 else { return nil }
-        _ = setLevel(cid, space, absoluteLevel)
+        // If the level can't be set, treat the space as unusable. A space left at an unknown or
+        // default level could sit ABOVE the lock screen; "not pinned" (the mini slides) is always
+        // safe, "pinned at an unknown level" is not. (0a security review.)
+        guard setLevel(cid, space, absoluteLevel) == 0 else { return nil }
         _ = show(cid, [space] as CFArray)
         return Handles(cid: cid, space: space, add: add, remove: remove)
     }()

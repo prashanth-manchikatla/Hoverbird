@@ -514,6 +514,7 @@ final class CinemaTheater: NSObject, ObservableObject {
             host.onClose = { CinemaTheater.shared.closeFromPiP() }
             host.onPlayPause = { CinemaTheater.shared.togglePlayPause() }
             host.onSeek = { CinemaTheater.shared.seekPage(by: $0) }
+            host.onMute = { CinemaTheater.shared.toggleMute() }
             pip.contentView = host
             pipWindow = pip
             pipContainer = host
@@ -577,6 +578,24 @@ final class CinemaTheater: NSObject, ObservableObject {
     func seekPage(by seconds: Double) {
         webView?.evaluateJavaScript(Self.seekScript(to: seconds, relative: true), completionHandler: nil)
     }
+
+    /// Mute ⇄ unmute the film from the mini player. Netflix routes audio through its own player, so
+    /// toggle its volume (remembering the old level) AND the <video>.muted flag; other OTTs (Prime,
+    /// JioHotstar, …) just use the <video> element, so the flag alone does it.
+    func toggleMute() {
+        webView?.evaluateJavaScript(Self.toggleMuteScript, completionHandler: nil)
+    }
+
+    private static let toggleMuteScript = """
+    (function(){try{var api=window.netflix&&netflix.appContext&&netflix.appContext.state&&netflix.appContext.state.playerApp&&netflix.appContext.state.playerApp.getAPI();\
+    var vp=api&&api.videoPlayer;if(vp){var ids=vp.getAllPlayerSessionIds();if(ids&&ids.length){var p=vp.getVideoPlayerBySessionId(ids[ids.length-1]);\
+    if(p&&p.getVolume){var v=p.getVolume();var mute=v>0;if(mute){window.__hbVol=v;p.setVolume(0);}else{p.setVolume(window.__hbVol||1);}\
+    document.querySelectorAll('video').forEach(function(x){x.muted=mute;});return mute?'muted':'on';}}}}catch(e){}\
+    var mv=null,mq=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
+    if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
+    if(!mv){document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;if(q>mq){mq=q;mv=x;}});}\
+    if(mv){mv.muted=!mv.muted;return mv.muted?'muted':'on';}return 'none';})()
+    """
 
     private static let togglePlayScript = """
     (function(){try{var vp=netflix.appContext.state.playerApp.getAPI().videoPlayer,ids=vp.getAllPlayerSessionIds();\
@@ -649,9 +668,10 @@ final class CinemaTheater: NSObject, ObservableObject {
                 // Keep the mini player's play/pause and progress line in step with the page.
                 if theater.isPiP, let host = theater.pipContainer {
                     let paused = (json["paused"] as? Bool) ?? false
+                    let muted = (json["muted"] as? Bool) ?? false
                     let position = (json["p"] as? Double) ?? 0
                     let duration = (json["d"] as? Double) ?? 0
-                    host.update(playing: !paused, position: position, duration: duration)
+                    host.update(playing: !paused, muted: muted, position: position, duration: duration)
                 }
                 CinemaNowPlaying.shared.theaterPage(json)
             }
@@ -840,7 +860,7 @@ final class CinemaTheater: NSObject, ObservableObject {
     var ae=document.activeElement;o.typing=!!(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable));\
     var mv=null,mq=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
     if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
-    if(mv){o.mvr=mv.readyState;o.mvp=mv.paused;o.mvt=mv.currentTime;if(isFinite(mv.duration))o.mvd=mv.duration;}\
+    if(mv){o.mvr=mv.readyState;o.mvp=mv.paused;o.mvt=mv.currentTime;if(isFinite(mv.duration))o.mvd=mv.duration;o.muted=(!!mv.muted)||mv.volume===0;}\
     o.login=!!document.querySelector('input[type=password],input[type=tel],input[autocomplete="one-time-code"]')||/login/i.test(location.hash)||\
     [].slice.call(document.querySelectorAll('[role=dialog]')).some(function(d){return /\\b(log ?in|sign ?in|sign up)\\b/i.test((d.innerText||'').slice(0,200));});\
     o.gate=!!document.querySelector('[data-uia="profile-gate-screen"]');\
@@ -1122,12 +1142,12 @@ final class CinemaTheater: NSObject, ObservableObject {
         // screensaver (DistributedNotificationCenter). restoreMiniAfterProtectedState re-checks the
         // CGSession lock truth before it shows anything.
         let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification] {
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification] {
             protectedStateObservers.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { CinemaTheater.shared.hideMiniForProtectedState() }
             })
         }
-        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification] {
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification] {
             protectedStateObservers.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { CinemaTheater.shared.restoreMiniAfterProtectedState() }
             })

@@ -98,6 +98,7 @@ final class TheaterPiPContainer: NSView {
     var onClose: (() -> Void)?
     var onPlayPause: (() -> Void)?
     var onSeek: ((Double) -> Void)?
+    var onMute: (() -> Void)?
 
     enum Edge { case left, right, top, bottom }
 
@@ -106,12 +107,15 @@ final class TheaterPiPContainer: NSView {
     private let scrim = CAGradientLayer()
     private let expandButton = PiPButton(symbol: "arrow.up.left.and.arrow.down.right", size: 26)
     private let closeButton = PiPButton(symbol: "xmark", size: 26)
+    private let muteButton = PiPButton(symbol: "speaker.wave.2.fill", size: 26)
     private let rewindButton = PiPButton(symbol: "gobackward.10", size: 34)
     private let playButton = PiPButton(symbol: "pause.fill", size: 44)
     private let forwardButton = PiPButton(symbol: "goforward.10", size: 34)
     private let progressTrack = NSView()
     private let progressFill = NSView()
-    private var buttons: [PiPButton] { [expandButton, closeButton, rewindButton, playButton, forwardButton] }
+    private let elapsedLabel = NSTextField(labelWithString: "")
+    private let durationLabel = NSTextField(labelWithString: "")
+    private var buttons: [PiPButton] { [expandButton, closeButton, muteButton, rewindButton, playButton, forwardButton] }
 
     private var dragStartMouse = NSPoint.zero
     private var dragStartOrigin = NSPoint.zero
@@ -152,6 +156,7 @@ final class TheaterPiPContainer: NSView {
         playButton.onClick = { [weak self] in self?.onPlayPause?(); self?.showControls() }
         rewindButton.onClick = { [weak self] in self?.onSeek?(-10); self?.showControls() }
         forwardButton.onClick = { [weak self] in self?.onSeek?(10); self?.showControls() }
+        muteButton.onClick = { [weak self] in self?.onMute?(); self?.showControls() }
         for button in buttons { overlay.addSubview(button) }
 
         progressTrack.wantsLayer = true
@@ -162,6 +167,20 @@ final class TheaterPiPContainer: NSView {
         progressFill.layer?.cornerRadius = 1.5
         progressTrack.addSubview(progressFill)
         overlay.addSubview(progressTrack)
+
+        // Elapsed (left) and total duration (right), flanking the progress line. Monospaced digits so
+        // the numbers don't jiggle as they tick; a soft shadow keeps them legible over a bright frame.
+        for label in [elapsedLabel, durationLabel] {
+            label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            label.textColor = .white
+            label.shadow = {
+                let s = NSShadow(); s.shadowColor = NSColor.black.withAlphaComponent(0.6)
+                s.shadowBlurRadius = 2; s.shadowOffset = NSSize(width: 0, height: -1); return s
+            }()
+            overlay.addSubview(label)
+        }
+        elapsedLabel.alignment = .left
+        durationLabel.alignment = .right
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -182,8 +201,13 @@ final class TheaterPiPContainer: NSView {
         rewindButton.frame = NSRect(x: cx - 22 - 16 - 34, y: cy - 17, width: 34, height: 34)
         forwardButton.frame = NSRect(x: cx + 22 + 16, y: cy - 17, width: 34, height: 34)
         closeButton.frame = NSRect(x: bounds.maxX - 26 - 8, y: bounds.maxY - 26 - 8, width: 26, height: 26)
+        muteButton.frame = NSRect(x: bounds.maxX - 26 - 8 - 26 - 8, y: bounds.maxY - 26 - 8, width: 26, height: 26)
         expandButton.frame = NSRect(x: 8, y: bounds.maxY - 26 - 8, width: 26, height: 26)
         let inset: CGFloat = 10
+        // Times sit just above the progress line, one at each end.
+        let labelW: CGFloat = 96, labelH: CGFloat = 14
+        elapsedLabel.frame = NSRect(x: inset, y: 16, width: labelW, height: labelH)
+        durationLabel.frame = NSRect(x: bounds.maxX - inset - labelW, y: 16, width: labelW, height: labelH)
         progressTrack.frame = NSRect(x: inset, y: 9, width: bounds.width - inset * 2, height: 3)
         layoutProgress()
     }
@@ -193,10 +217,21 @@ final class TheaterPiPContainer: NSView {
     }
 
     /// Called about once a second by the Theater with the page's playback state.
-    func update(playing: Bool, position: Double, duration: Double) {
+    func update(playing: Bool, muted: Bool, position: Double, duration: Double) {
         playButton.setSymbol(playing ? "pause.fill" : "play.fill")
+        muteButton.setSymbol(muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
         progress = duration > 0 ? CGFloat(position / duration) : 0
         layoutProgress()
+        elapsedLabel.stringValue = Self.clock(position)
+        durationLabel.stringValue = duration > 0 ? Self.clock(duration) : ""
+    }
+
+    /// m:ss, or h:mm:ss once past an hour.
+    private static func clock(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "" }
+        let s = Int(seconds.rounded())
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
     }
 
     // MARK: Showing the controls
