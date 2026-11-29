@@ -47,6 +47,32 @@ Play a video on YouTube — in any browser or as a web app — or in a player li
 <tr>
 <td width="50%" valign="top">
 
+<img src="docs/assets/screenshots/cinema-theater-modes.png" alt="The Theater on the whole 1.54:1 screen: a 16:9 film in Fit, Fill, Smart and Stretch">
+
+</td>
+<td width="50%" valign="top">
+
+### 🎞️ Cinema: the whole screen, your way
+Netflix, Prime Video, JioHotstar and other streaming sites can play in the **Theater**, Hoverbird's own full screen. It uses the *whole* 1.54:1 display, the strip beside the notch included; macOS keeps every full-screen app in a 16:10 area below it. Choose how a 16:9 film fills it: **Fit**, **Fill**, **Smart** (the default) or **Stretch**, plus Zoom, from the island or with the **A** key. It can reuse your browser's sign-in, so there's no extra login or device.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 📺 A mini player that stays put
+Switch to another app or swipe to another Space and the film keeps playing in a **floating mini player**, fixed to your screen like Picture in Picture. Drag it anywhere; let it go more than halfway past an edge and it tucks away. **Resize it from any edge or corner** and the picture still fills it. Play/pause, ±10 s, mute and the time appear on hover; click it to go back to full screen.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/assets/screenshots/cinema-mini-player.png" alt="The mini player floating over an editor, with play/pause, ±10 s, mute and the time">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 <img src="docs/assets/screenshots/ai-usage.png" alt="AI Usage tab in the island">
 
 </td>
@@ -161,9 +187,22 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🫧 Make the island yours
+**Settings › Island › Glass** starts from eight looks (Solid black, Black glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight). Then tune opacity, frost, tint, edge highlight, gloss, shadow and what sits under the notch, with a live preview over a web page, code or wallpaper. **Settings › Top bar** turns each tab and button on or off. Nothing changes until you press **Apply**.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview and eight looks to start from">
+
+</td>
+</tr>
 </table>
 
-<p align="center"><sub>Video in the YouTube demo: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notifications and clipboard show demo content.</sub></p>
+<p align="center"><sub>Video in the YouTube demo: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notifications and clipboard show demo content; the Cinema pictures use a test film made for them.</sub></p>
 
 **And more:** ☕️ Awake (keep the Mac up, even with the lid closed) · 📅 Calendar with Join buttons and weather · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
 
@@ -178,6 +217,8 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 |---|---|
 | **Live Activities** | Recording, timers, iPhone orders & rides, iPhone Live Activities, next meeting, media, Awake — one primary activity wraps the camera, a second floats as a bubble, iPhone-style. |
 | **Media** | Now Playing for every app (Music, Spotify, browsers, web apps), lyrics, visualizer — and the playing **video itself** in the artwork. |
+| **Cinema** | Streaming sites on the whole 1.54:1 screen (the Theater) with Fit, Fill, Smart and Stretch plus Zoom; a floating mini player you can drag, tuck and resize, which stays put when you swipe between Spaces; a quiet island and held notifications while you watch, and what you missed afterwards. |
+| **Look** | Eight glass looks to start from, then opacity, frost, tint, edge highlight, gloss and shadow with a live preview; a Top bar page that turns each tab and button on or off. |
 | **AI Usage** | Limits, tokens, tasks, sessions, running agents and alerts for Claude Code, Codex, Gemini CLI, Grok CLI and API accounts. |
 | **Focus** | Pomodoro sessions, focus sounds, streaks, 20-20-20 eye-break reminders. |
 | **Notes** | To-dos and a quick note, saved only on your Mac. |

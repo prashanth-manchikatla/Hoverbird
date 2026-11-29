@@ -30,6 +30,9 @@ tuned or switched off.
   notch, text shadow and shadow. A live preview shows it over a web page, code or wallpaper; **Apply** puts it on
   the island and opens the island for a moment so you can see it. The compact pill stays solid black by default
   so it melts into the camera housing.
+
+  <img src="assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview over a web page, code or wallpaper, the Apply bar and eight looks to start from" width="62%">
+
 - **Wings:** opening, a bird opens its wings and lower body beside the notch — coverts, secondaries, then the
   primaries fanning out, with real feather detail — and then the island's glass fills out from the bird itself
   until the bird has become the island. A few loose feathers drift down as it settles. Closing runs it backwards
@@ -43,6 +46,9 @@ tuned or switched off.
 - **Top bar** (*Settings › Top bar*): a switch for every tab and button. What you turn off leaves no gap; the
   rest close up, and with every button on they narrow a little so they still fit beside the notch. A small
   preview shows the bar before you press **Apply**.
+
+  <img src="assets/screenshots/settings-top-bar.png" alt="Settings › Top bar: a preview of the bar, switches for the tabs left of the notch and the buttons right of it, and Apply" width="62%">
+
 - Can hide itself from screenshots and screen sharing (*Settings › Island*).
 
 ## Live Activities
@@ -85,13 +91,17 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   asks for your Mac's password. Leave with Esc (it works
   even when another app has the keyboard), the Leave Theater button in the top-left corner, or the
   island; A changes the picture, and a note under the notch says what it trims.
-- **Picture-in-picture:** leave the full-screen Theater (Esc or the Minimize button) and the film keeps playing
-  in a small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it
+- **Picture-in-picture (the mini player):** leave the full-screen Theater (Esc or the Minimize button), or just
+  switch to another app or swipe to another Space, and the film keeps playing in a small window that floats over
+  everything and stays fixed to the screen while Spaces slide past, like the iPhone's. Drag it
   anywhere: let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull
   it back), less and it springs back inside. Resize it from any edge or corner — the picture fills it, cropped
   evenly, never with bars — mute it (on sites with their own mute button, such as JioHotstar, that button is
   pressed too, so the site agrees), click it to go back to full screen, or close only the floating window — the
   film carries on where you were watching it. It applies to OTT films only; YouTube never uses the Theater.
+
+  <img src="assets/screenshots/cinema-mini-player.png" alt="The mini player over an editor: play/pause, ±10 s, mute, expand, close and the time" width="49%"> <img src="assets/screenshots/cinema-mini-shapes.png" alt="The mini player resized tall, square and wide; the picture fills every shape" width="49%">
+
 - **Fit / Fill / Smart / Stretch + Zoom:** like VLC. On the Theater's 1.54:1 screen a 16:9 show: Fit keeps
   the whole picture (thin bars); Fill zooms ×1.16 (about 7 % trimmed per side); **Smart** (the default)
   splits the difference — about 4 % trimmed per side and 8 % taller; Stretch trims nothing and makes it
@@ -101,6 +111,13 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   up: playing in Safari, Brave or Chrome (JioHotstar, for one), a mode moves the video into the Theater as well,
   at the same second. Only to keep a browser's own full screen do the modes need its hidden developer option
   "Allow JavaScript from Apple Events" (Settings › Cinema says where it is).
+
+  <img src="assets/screenshots/cinema-theater-modes.png" alt="The same 16:9 film in the Theater in Fit (bars above and below), Fill, Smart and Stretch, with the note under the notch saying what each trims">
+
+  A note under the notch says what each mode trims, and the border of the test film shows it: Fit keeps every
+  edge, Fill and Smart trim the sides, and Stretch keeps the width but makes the round sun a little taller.
+
+<p align="center"><img src="assets/screenshots/settings-cinema.png" alt="Settings › Cinema: full-screen video, the Theater (open a service, reuse your browser sign-in, sign out of all) and the picture modes with Zoom" width="62%"></p>
 
 ## AI Usage
 
