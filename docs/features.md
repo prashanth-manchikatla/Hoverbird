@@ -80,9 +80,11 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   island; A changes the picture, and a note under the notch says what it trims.
 - **Picture-in-picture:** leave the full-screen Theater (Esc or the Minimize button) and the film keeps playing
   in a small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it
-  anywhere, shove it past any edge to tuck it to a sliver (hover to peek, click to pull it back), click it to go
-  back to full screen, or close only the floating window — the film carries on where you were watching it. It
-  applies to OTT films only; YouTube never uses the Theater.
+  anywhere: let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull
+  it back), less and it springs back inside. Resize it from any edge or corner — the picture fills it, cropped
+  evenly, never with bars — mute it (on sites with their own mute button, such as JioHotstar, that button is
+  pressed too, so the site agrees), click it to go back to full screen, or close only the floating window — the
+  film carries on where you were watching it. It applies to OTT films only; YouTube never uses the Theater.
 - **Fit / Fill / Smart / Stretch + Zoom:** like VLC. On the Theater's 1.54:1 screen a 16:9 show: Fit keeps
   the whole picture (thin bars); Fill zooms ×1.16 (about 7 % trimmed per side); **Smart** (the default)
   splits the difference — about 4 % trimmed per side and 8 % taller; Stretch trims nothing and makes it

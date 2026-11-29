@@ -9,10 +9,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Cinema picture-in-picture:** leave the full-screen Theater (Esc or Minimize) and the film keeps playing in a
-  small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it anywhere,
-  shove it past any edge to tuck it to a sliver (hover to peek, click to pull it back), click it to go back to
-  full screen, or close just the floating window — the film carries on where you were watching it. OTT only;
-  YouTube never uses the Theater.
+  small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it anywhere:
+  let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull it back),
+  less and it springs back inside. Resize it from any edge or corner (the picture fills it), mute it, click it to
+  go back to full screen, or close just the floating window — the film carries on where you were watching it.
+  OTT only; YouTube never uses the Theater.
 - **Wings:** the island opens like a bird spreading its wings — real feathers, coverts to primaries, with the
   lower body and tail — then the island's glass fills out from the bird until it becomes the island; closing
   folds it back into the notch. It's the new default; *Settings › Island › Motion* keeps the plain springs.

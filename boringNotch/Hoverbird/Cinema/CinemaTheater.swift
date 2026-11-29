@@ -252,6 +252,10 @@ final class CinemaTheater: NSObject, ObservableObject {
         TheaterSignIns.shared.start()
         moveSafariTabOffIfNeeded(for: url)
         if let webView {
+            // Opened again while the film floats in the mini player: the one web view lives in that
+            // window, so bring it back to the full screen first — showing the Theater without it left
+            // an empty black screen over everything, with the mini still on top.
+            if isPiP { expandFromPiP() }
             load(url, in: webView)
             show()
             return
@@ -459,6 +463,14 @@ final class CinemaTheater: NSObject, ObservableObject {
         }
     }
 
+    /// After you move or resize the mini (drag, tuck, peek, resize): moving a window makes macOS put it
+    /// on the current Space — it would then slide away with that Space on the next three-finger swipe
+    /// — so pin it back to the screen. Same guards as ever (never while locked: see pinMini).
+    func repinMini() {
+        guard isPiP, pipWindow?.isVisible == true else { return }
+        pinMini(true)
+    }
+
     /// Hide the mini and take it off the overlay space whenever the display enters a state where its
     /// content shouldn't be composited for this user: the lock screen, a sleeping display, the
     /// screensaver, or another user's session (fast user switching). Each has a matching restore.
@@ -494,7 +506,13 @@ final class CinemaTheater: NSObject, ObservableObject {
         let host: TheaterPiPContainer
         if let existing = pipWindow, let existingHost = pipContainer {
             pip = existing; host = existingHost
-            pip.setFrame(frame, display: false)
+            // Back again: keep the size you last resized it to, but start untucked in the usual
+            // bottom-right corner (a tuck from last time would otherwise leave stale state behind).
+            let kept = existing.frame.size
+            let keptSize = NSSize(width: min(kept.width, visible.width - 48), height: min(kept.height, visible.height - 48))
+            host.resetPlacement()
+            pip.setFrame(NSRect(x: visible.maxX - keptSize.width - 24, y: visible.minY + 24,
+                                width: keptSize.width, height: keptSize.height), display: false)
         } else {
             // TheaterPiPWindow is a BoringNotchSkyLightWindow: its init applies the island's floating
             // utility-panel recipe (clear background, level mainMenu+3, hide-from-recording support),
@@ -515,6 +533,7 @@ final class CinemaTheater: NSObject, ObservableObject {
             host.onPlayPause = { CinemaTheater.shared.togglePlayPause() }
             host.onSeek = { CinemaTheater.shared.seekPage(by: $0) }
             host.onMute = { CinemaTheater.shared.toggleMute() }
+            host.onMoved = { CinemaTheater.shared.repinMini() }
             pip.contentView = host
             pipWindow = pip
             pipContainer = host
@@ -580,21 +599,35 @@ final class CinemaTheater: NSObject, ObservableObject {
     }
 
     /// Mute ⇄ unmute the film from the mini player. Netflix routes audio through its own player, so
-    /// toggle its volume (remembering the old level) AND the <video>.muted flag; other OTTs (Prime,
-    /// JioHotstar, …) just use the <video> element, so the flag alone does it.
+    /// toggle its volume (remembering the old level) AND the <video>.muted flag. Other OTTs use the
+    /// <video> element — but many also keep their OWN mute state behind their own Mute/Unmute button
+    /// (JioHotstar does), so we press that button too; see toggleMuteScript.
     func toggleMute() {
         webView?.evaluateJavaScript(Self.toggleMuteScript, completionHandler: nil)
     }
 
+    // Netflix: unchanged — its player's volume decides and is toggled (remembered), plus the flag.
+    // Everyone else: one desired state from the feature video (muted, or a volume of 0 — some players
+    // mute that way), then (1) press the site's own "Mute"/"Unmute" button when it has one, so the
+    // player's own state agrees with ours — JioHotstar keeps its own mute state, and when only the
+    // <video> was flipped its control kept saying "Unmute" — and (2) set the video itself either way
+    // (sites without such a button, or whose button only moves the volume). Muting quiets every
+    // video; unmuting brings back only the feature (a muted background preview stays muted), lifting
+    // a volume of 0 back up.
     private static let toggleMuteScript = """
     (function(){try{var api=window.netflix&&netflix.appContext&&netflix.appContext.state&&netflix.appContext.state.playerApp&&netflix.appContext.state.playerApp.getAPI();\
     var vp=api&&api.videoPlayer;if(vp){var ids=vp.getAllPlayerSessionIds();if(ids&&ids.length){var p=vp.getVideoPlayerBySessionId(ids[ids.length-1]);\
     if(p&&p.getVolume){var v=p.getVolume();var mute=v>0;if(mute){window.__hbVol=v;p.setVolume(0);}else{p.setVolume(window.__hbVol||1);}\
     document.querySelectorAll('video').forEach(function(x){x.muted=mute;});return mute?'muted':'on';}}}}catch(e){}\
-    var mv=null,mq=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
-    if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
-    if(!mv){document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;if(q>mq){mq=q;mv=x;}});}\
-    if(mv){mv.muted=!mv.muted;return mv.muted?'muted':'on';}return 'none';})()
+    var vids=[].slice.call(document.querySelectorAll('video'));var mv=null,mq=0;\
+    vids.forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
+    if(!mv){vids.forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;if(q>mq){mq=q;mv=x;}});}\
+    if(!mv)return 'none';var mute=!(mv.muted||mv.volume===0),want=mute?'mute':'unmute',site=null;\
+    [].slice.call(document.querySelectorAll('button[aria-label],[role=button][aria-label]')).some(function(b){\
+    if((b.getAttribute('aria-label')||'').trim().toLowerCase()===want){site=b;return true;}return false;});\
+    if(site){try{site.click();}catch(e){}}\
+    if(mute){vids.forEach(function(x){x.muted=true;});}else{mv.muted=false;if(mv.volume===0)mv.volume=1;}\
+    return (mute?'muted':'on')+(site?'+site':'');})()
     """
 
     private static let togglePlayScript = """
@@ -861,6 +894,7 @@ final class CinemaTheater: NSObject, ObservableObject {
     var mv=null,mq=0;document.querySelectorAll('video').forEach(function(x){var r=x.getBoundingClientRect(),q=r.width*r.height;\
     if(x.videoWidth>0&&!(isFinite(x.duration)&&x.duration<240)&&q>mq){mq=q;mv=x;}});\
     if(mv){o.mvr=mv.readyState;o.mvp=mv.paused;o.mvt=mv.currentTime;if(isFinite(mv.duration))o.mvd=mv.duration;o.muted=(!!mv.muted)||mv.volume===0;}\
+    else if(v){o.muted=(!!v.muted)||v.volume===0;}\
     o.login=!!document.querySelector('input[type=password],input[type=tel],input[autocomplete="one-time-code"]')||/login/i.test(location.hash)||\
     [].slice.call(document.querySelectorAll('[role=dialog]')).some(function(d){return /\\b(log ?in|sign ?in|sign up)\\b/i.test((d.innerText||'').slice(0,200));});\
     o.gate=!!document.querySelector('[data-uia="profile-gate-screen"]');\

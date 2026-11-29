@@ -44,6 +44,10 @@ final class TheaterPiPWindow: BoringNotchSkyLightWindow {
         // (and stops fighting CinemaMiniSpace's own-space delegation). .fullScreenAuxiliary still lets
         // it float over full-screen apps; CinemaMiniSpace does the actual screen-pinning.
         collectionBehavior = [.fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // The player's corners are rounded, and macOS passes clicks on fully transparent pixels
+        // through to the app underneath — so the corners couldn't be grabbed to resize. A 1 % black
+        // background (invisible) keeps the whole rectangle clickable, rounded corners included.
+        backgroundColor = NSColor.black.withAlphaComponent(0.01)
     }
 }
 
@@ -76,13 +80,24 @@ final class ScaledVideoHost: NSView {
 
     override func layout() {
         super.layout()
-        guard let content, fullSize.width > 1, fullSize.height > 1 else { return }
-        // The web view stays its full size and the host's sublayerTransform scales it to fit. That
-        // transform pivots at the host layer's ORIGIN, not its centre (verified by off-screen
-        // render), so the view must sit at the origin — centring it scales the picture toward a
-        // corner and crops it. At the origin, (0,0)…fullSize scales exactly onto (0,0)…bounds.
-        content.frame = NSRect(origin: .zero, size: fullSize)
-        let scale = min(bounds.width / fullSize.width, bounds.height / fullSize.height)
+        // Nothing to place until BOTH sizes are real. The web view is embedded before the mini player's
+        // first layout pass, so this runs once while the host is still 0×0: scaling to a 0×0 box divides
+        // 0 by 0, and AppKit traps on the NaN frame ("Invalid view geometry: x is NaN") — the crash that
+        // took the whole app down when a three-finger swipe minimised the Theater. The real layout
+        // follows as soon as the container gives the host its size.
+        guard let content, fullSize.width > 1, fullSize.height > 1, bounds.width > 1, bounds.height > 1 else { return }
+        // FILL: scale so the picture covers the whole window — no black bars — and let masksToBounds
+        // crop whatever spills past the edges. max() fills; min() would letterbox. The sublayerTransform
+        // scales about the host layer's ORIGIN, not its centre (verified by off-screen render), so to
+        // keep the crop centred we place the full-size view at (offset / scale): after scaling, its
+        // rendered rect lands exactly at `offset`, so the overflow is trimmed equally on both sides.
+        // When the window matches the film's shape (the default), offset is 0 and nothing is cropped —
+        // still an exact mirror.
+        let scale = max(bounds.width / fullSize.width, bounds.height / fullSize.height)
+        guard scale.isFinite, scale > 0 else { return }
+        let offsetX = (bounds.width - scale * fullSize.width) / 2
+        let offsetY = (bounds.height - scale * fullSize.height) / 2
+        content.frame = NSRect(x: offsetX / scale, y: offsetY / scale, width: fullSize.width, height: fullSize.height)
         layer?.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
     }
 
@@ -99,6 +114,9 @@ final class TheaterPiPContainer: NSView {
     var onPlayPause: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onMute: (() -> Void)?
+    /// After the player has moved or resized (a drag, a resize, a tuck, a peek): moving a window
+    /// makes macOS put it on the current Space, so the Theater pins it back to the screen.
+    var onMoved: (() -> Void)?
 
     enum Edge { case left, right, top, bottom }
 
@@ -126,6 +144,19 @@ final class TheaterPiPContainer: NSView {
     private var hideWork: DispatchWorkItem?
     private var pointerInside = false
     private var progress: CGFloat = 0
+    /// Which edge(s) a resize drag grabbed (empty = a move/drag, not a resize).
+    private var resizeEdges: Set<Edge> = []
+    private var resizeStartFrame = NSRect.zero
+    /// How close to an edge the pointer must be to start a resize instead of a move.
+    private let resizeMargin: CGFloat = 12
+    /// Corners are grabbed from a bigger square (the rounded corner itself is part of it), so they're
+    /// easy to hit; the corner buttons still take their own clicks.
+    private let cornerGrab: CGFloat = 20
+    /// The mini never shrinks below this (controls still fit).
+    private let minSize = NSSize(width: 220, height: 130)
+    /// The mute icon shows your tap at once; the page's answer (a second later) takes over after this.
+    private var muted = false
+    private var muteShownUntil = Date.distantPast
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -140,6 +171,9 @@ final class TheaterPiPContainer: NSView {
         layer?.borderWidth = 1
         layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
 
+        // Sized from the start (not only at the first layout pass), so the web view embedded right
+        // after this is scaled to the real window at once — never laid out into a 0×0 box.
+        videoHost.frame = bounds
         videoHost.autoresizingMask = [.width, .height]
         addSubview(videoHost)
 
@@ -156,7 +190,17 @@ final class TheaterPiPContainer: NSView {
         playButton.onClick = { [weak self] in self?.onPlayPause?(); self?.showControls() }
         rewindButton.onClick = { [weak self] in self?.onSeek?(-10); self?.showControls() }
         forwardButton.onClick = { [weak self] in self?.onSeek?(10); self?.showControls() }
-        muteButton.onClick = { [weak self] in self?.onMute?(); self?.showControls() }
+        muteButton.onClick = { [weak self] in
+            guard let self else { return }
+            self.onMute?()
+            // Flip the icon now, not on the next once-a-second page check — otherwise a tap looks like
+            // it did nothing and a second tap undoes the first. The page's real state takes over again
+            // shortly after (a check already on its way can't flip it back meanwhile).
+            self.muted.toggle()
+            self.muteShownUntil = Date().addingTimeInterval(1.5)
+            self.muteButton.setSymbol(self.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            self.showControls()
+        }
         for button in buttons { overlay.addSubview(button) }
 
         progressTrack.wantsLayer = true
@@ -219,7 +263,10 @@ final class TheaterPiPContainer: NSView {
     /// Called about once a second by the Theater with the page's playback state.
     func update(playing: Bool, muted: Bool, position: Double, duration: Double) {
         playButton.setSymbol(playing ? "pause.fill" : "play.fill")
-        muteButton.setSymbol(muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        if Date() >= muteShownUntil {
+            self.muted = muted
+            muteButton.setSymbol(muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        }
         progress = duration > 0 ? CGFloat(position / duration) : 0
         layoutProgress()
         elapsedLabel.stringValue = Self.clock(position)
@@ -248,12 +295,36 @@ final class TheaterPiPContainer: NSView {
         if tuckedEdge != nil { peek(true) }
     }
 
-    override func mouseMoved(with event: NSEvent) { showControls() }
+    override func mouseMoved(with event: NSEvent) {
+        showControls()
+        updateCursor(at: convert(event.locationInWindow, from: nil))
+    }
 
     override func mouseExited(with event: NSEvent) {
         pointerInside = false
         scheduleHide(after: 0.1)
         if tuckedEdge != nil { peek(false) }
+        if showingResizeCursor { showingResizeCursor = false; NSCursor.arrow.set() }
+    }
+
+    /// The resize cursor as the pointer moves over an edge or corner. Cursor rects cover the mini only
+    /// while it is the key window; this also covers Hoverbird being frontmost with the mini not key.
+    /// (While another app is frontmost, macOS keeps that app's cursor — no app can change it then.)
+    private var showingResizeCursor = false
+    private func updateCursor(at point: NSPoint) {
+        let zone = tuckedEdge == nil && !overButton(point) ? resizeZone(for: point) : []
+        if let cursor = Self.cursor(for: zone) {
+            cursor.set()
+            showingResizeCursor = true
+        } else if showingResizeCursor {
+            showingResizeCursor = false
+            NSCursor.arrow.set()
+        }
+    }
+
+    private func overButton(_ point: NSPoint) -> Bool {
+        let inOverlay = convert(point, to: overlay)
+        return buttons.contains { $0.frame.contains(inOverlay) }
     }
 
     /// Controls stay up the whole time the pointer is over the mini player (so Close and Expand are
@@ -293,10 +364,29 @@ final class TheaterPiPContainer: NSView {
         return self
     }
 
+    /// Which edges the pointer is close enough to grab for a resize: a corner square (both edges of
+    /// the pair), else a thin band along one edge. Empty = move.
+    private func resizeZone(for p: NSPoint) -> Set<Edge> {
+        let w = bounds.width, h = bounds.height
+        let nearLeft = p.x <= cornerGrab, nearRight = p.x >= w - cornerGrab
+        let nearBottom = p.y <= cornerGrab, nearTop = p.y >= h - cornerGrab
+        if (nearLeft || nearRight) && (nearBottom || nearTop) {
+            return [nearLeft ? .left : .right, nearBottom ? .bottom : .top]
+        }
+        var edges: Set<Edge> = []
+        if p.x <= resizeMargin { edges.insert(.left) } else if p.x >= w - resizeMargin { edges.insert(.right) }
+        if p.y <= resizeMargin { edges.insert(.bottom) } else if p.y >= h - resizeMargin { edges.insert(.top) }
+        return edges
+    }
+
     override func mouseDown(with event: NSEvent) {
         dragStartMouse = NSEvent.mouseLocation
         dragStartOrigin = window?.frame.origin ?? .zero
         didDrag = false
+        // Grabbing near an edge or corner resizes; anywhere else moves. A tucked mini only moves: its
+        // visible sliver is nearly all edge, so pull it back out first (click or drag), then resize.
+        resizeEdges = tuckedEdge == nil ? resizeZone(for: convert(event.locationInWindow, from: nil)) : []
+        resizeStartFrame = window?.frame ?? .zero
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -304,11 +394,41 @@ final class TheaterPiPContainer: NSView {
         let now = NSEvent.mouseLocation
         let dx = now.x - dragStartMouse.x, dy = now.y - dragStartMouse.y
         if abs(dx) > 3 || abs(dy) > 3 { didDrag = true }
+        if !resizeEdges.isEmpty {
+            // Resizing starts only once the pointer really moves: a click that lands in the edge band
+            // stays a tap (expand to full screen), exactly like a tap anywhere else on the picture.
+            guard didDrag else { return }
+            var f = resizeStartFrame
+            // Move the grabbed edge(s); the opposite edge stays put (grow left ⇒ origin moves + width
+            // grows). Any corner moves both of its edges, so you can resize to any ratio.
+            if resizeEdges.contains(.left) { f.origin.x = resizeStartFrame.origin.x + dx; f.size.width = resizeStartFrame.width - dx }
+            if resizeEdges.contains(.right) { f.size.width = resizeStartFrame.width + dx }
+            if resizeEdges.contains(.bottom) { f.origin.y = resizeStartFrame.origin.y + dy; f.size.height = resizeStartFrame.height - dy }
+            if resizeEdges.contains(.top) { f.size.height = resizeStartFrame.height + dy }
+            // Clamp to [minSize, screen], keeping the anchored (opposite) edge fixed at the minimum.
+            let vis = (window.screen ?? NSScreen.main)?.visibleFrame ?? f
+            let maxW = max(minSize.width, vis.width - edgeMargin * 2), maxH = max(minSize.height, vis.height - edgeMargin * 2)
+            let newW = min(max(f.size.width, minSize.width), maxW), newH = min(max(f.size.height, minSize.height), maxH)
+            if resizeEdges.contains(.left) { f.origin.x = resizeStartFrame.maxX - newW }
+            if resizeEdges.contains(.bottom) { f.origin.y = resizeStartFrame.maxY - newH }
+            f.size.width = newW; f.size.height = newH
+            window.setFrame(f, display: true)
+            return
+        }
         window.setFrameOrigin(NSPoint(x: dragStartOrigin.x + dx, y: dragStartOrigin.y + dy))
     }
 
     override func mouseUp(with event: NSEvent) {
-        if didDrag {
+        let resized = didDrag && !resizeEdges.isEmpty
+        resizeEdges = []
+        if resized {
+            // A resize keeps the mini wherever it is, only nudged back inside the screen if it grew
+            // past an edge — never tucked.
+            if let window, let screen = window.screen ?? NSScreen.main {
+                move(window, to: clampOnScreen(window.frame, in: screen.visibleFrame), animated: true)
+            }
+            window?.invalidateCursorRects(for: self)
+        } else if didDrag {
             settleAfterDrag()
         } else if tuckedEdge != nil {
             untuck()
@@ -317,6 +437,65 @@ final class TheaterPiPContainer: NSView {
             // tapping the iPhone's mini player. Controls appear on hover, so a tap is free to expand.
             onExpand?()
         }
+    }
+
+    /// Resize cursors along the edges, and diagonal ones on the corners where macOS has them (15+).
+    /// None while tucked: then the sliver only moves.
+    override func resetCursorRects() {
+        let m = resizeMargin, c = cornerGrab, w = bounds.width, h = bounds.height
+        guard tuckedEdge == nil, w > c * 2, h > c * 2 else { return }
+        addCursorRect(NSRect(x: 0, y: c, width: m, height: h - c * 2), cursor: Self.edgeCursor(.left))
+        addCursorRect(NSRect(x: w - m, y: c, width: m, height: h - c * 2), cursor: Self.edgeCursor(.right))
+        addCursorRect(NSRect(x: c, y: 0, width: w - c * 2, height: m), cursor: Self.edgeCursor(.bottom))
+        addCursorRect(NSRect(x: c, y: h - m, width: w - c * 2, height: m), cursor: Self.edgeCursor(.top))
+        addCursorRect(NSRect(x: 0, y: 0, width: c, height: c), cursor: Self.cornerCursor([.left, .bottom]))
+        addCursorRect(NSRect(x: w - c, y: 0, width: c, height: c), cursor: Self.cornerCursor([.right, .bottom]))
+        addCursorRect(NSRect(x: 0, y: h - c, width: c, height: c), cursor: Self.cornerCursor([.left, .top]))
+        addCursorRect(NSRect(x: w - c, y: h - c, width: c, height: c), cursor: Self.cornerCursor([.right, .top]))
+    }
+
+    /// The resize cursor for a grab zone (nil = not a resize zone).
+    private static func cursor(for zone: Set<Edge>) -> NSCursor? {
+        switch zone.count {
+        case 2: return cornerCursor(zone)
+        case 1: return edgeCursor(zone.first!)
+        default: return nil
+        }
+    }
+
+    private static func edgeCursor(_ edge: Edge) -> NSCursor {
+        if #available(macOS 15.0, *) {
+            let position: NSCursor.FrameResizePosition
+            switch edge {
+            case .left: position = .left
+            case .right: position = .right
+            case .bottom: position = .bottom
+            case .top: position = .top
+            }
+            return .frameResize(position: position, directions: .all)
+        }
+        return edge == .left || edge == .right ? .resizeLeftRight : .resizeUpDown
+    }
+
+    private static func cornerCursor(_ edges: Set<Edge>) -> NSCursor {
+        if #available(macOS 15.0, *) {
+            let position: NSCursor.FrameResizePosition
+            switch (edges.contains(.left), edges.contains(.top)) {
+            case (true, true): position = .topLeft
+            case (false, true): position = .topRight
+            case (true, false): position = .bottomLeft
+            case (false, false): position = .bottomRight
+            }
+            return .frameResize(position: position, directions: .all)
+        }
+        return .crosshair
+    }
+
+    /// A fresh trip into the mini player starts it untucked (it may have been tucked last time).
+    func resetPlacement() {
+        tuckedEdge = nil
+        peeking = false
+        window?.invalidateCursorRects(for: self)
     }
 
     /// The mini player floats over other apps, so Hoverbird often isn't the active app — take the
@@ -328,16 +507,20 @@ final class TheaterPiPContainer: NSView {
         guard let window, let screen = window.screen ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
         let frame = window.frame
-        let overflow: [(Edge, CGFloat)] = [
-            (.left, visible.minX - frame.minX),
-            (.right, frame.maxX - visible.maxX),
-            (.bottom, visible.minY - frame.minY),
-            (.top, frame.maxY - visible.maxY),
+        // How far past each screen edge the window has been dragged, and half its size on that axis.
+        let overflow: [(Edge, CGFloat, CGFloat)] = [
+            (.left, visible.minX - frame.minX, frame.width / 2),
+            (.right, frame.maxX - visible.maxX, frame.width / 2),
+            (.bottom, visible.minY - frame.minY, frame.height / 2),
+            (.top, frame.maxY - visible.maxY, frame.height / 2),
         ]
-        if let (edge, amount) = overflow.max(by: { $0.1 < $1.1 }), amount > -24 {
+        // Only tuck (leave it half-hidden off the edge) once MORE THAN HALF the player has crossed
+        // that edge; short of that it springs fully back inside the screen border.
+        if let (edge, amount, half) = overflow.max(by: { $0.1 < $1.1 }), amount >= half {
             tuck(to: edge)
         } else {
             tuckedEdge = nil
+            window.invalidateCursorRects(for: self)
             move(window, to: clampOnScreen(frame, in: visible), animated: true)
         }
     }
@@ -346,12 +529,14 @@ final class TheaterPiPContainer: NSView {
         guard let window, let screen = window.screen ?? NSScreen.main else { return }
         tuckedEdge = edge
         peeking = false
+        window.invalidateCursorRects(for: self)
         move(window, to: tuckedFrame(for: edge, visible: screen.visibleFrame, size: window.frame.size), animated: true)
     }
 
     private func untuck() {
         guard let window, let screen = window.screen ?? NSScreen.main, let edge = tuckedEdge else { return }
         tuckedEdge = nil
+        window.invalidateCursorRects(for: self)
         move(window, to: restingFrame(for: edge, visible: screen.visibleFrame, size: window.frame.size), animated: true)
     }
 
@@ -403,15 +588,20 @@ final class TheaterPiPContainer: NSView {
         return NSRect(origin: origin, size: frame.size)
     }
 
+    /// Every move ends with onMoved, so the Theater can pin the player back to the screen (moving a
+    /// window — a drag, a tuck, a peek, a resize — makes macOS put it on the current Space).
     private func move(_ window: NSWindow, to frame: NSRect, animated: Bool) {
         if animated {
-            NSAnimationContext.runAnimationGroup { context in
+            NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.22
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 window.animator().setFrame(frame, display: true)
-            }
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated { self?.onMoved?() }
+            })
         } else {
             window.setFrame(frame, display: true)
+            onMoved?()
         }
     }
 }
