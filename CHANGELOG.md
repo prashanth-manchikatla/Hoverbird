@@ -10,14 +10,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Glass you can see through:** *Settings › Island › Glass* has eight looks to start from (Solid black, Black
   glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight) and every part of the glass:
-  type (now including macOS 26's clear Liquid Glass), opacity from clear to solid, frost, tint colour, edge
-  highlight, gloss, a soft fade or black header under the notch, text shadow, compact pill and shadow. A live
-  preview shows it over a web page, code or wallpaper. Changes wait for **Apply**, which puts them on the island
-  and opens it for a moment so you can see the result; **Revert** drops them.
+  type (including macOS 26's Liquid Glass, and Liquid Clear, which keeps what's behind sharp under a light tint),
+  opacity from clear to solid, frost, tint colour, edge highlight, gloss, a soft fade or black header under the
+  notch, text shadow, compact pill and shadow. A live preview shows it over a web page, code or wallpaper and
+  stays pinned at the top of the page while you scroll. Changes wait for **Apply**, which puts them on the island
+  and opens it for a moment so you can see the result; **Revert** drops them, and **Default** fills in
+  Hoverbird's own look.
 - **Top bar settings:** a Settings button, always last on the right of the island's top bar, and a new
   *Settings › Top bar* page with a switch for every tab and button (the tab switches moved here from
   *Settings › Island*). Whatever you turn off leaves no gap; with every button on they narrow a little so they
-  still fit beside the notch. A preview shows the bar before you press **Apply**.
+  still fit beside the notch. A preview, pinned at the top, shows the bar before you press **Apply**; **Default**
+  turns everything back on.
 - **Cinema picture-in-picture:** leave the full-screen Theater (Esc or Minimize) and the film keeps playing in a
   small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it anywhere:
   let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull it back),

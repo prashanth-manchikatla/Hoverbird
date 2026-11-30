@@ -33,17 +33,35 @@ struct IslandBackground: View {
     @State private var releaseTask: Task<Void, Never>?
 
     private var tint: Double {
-        guard style != .solid else { return 1 }
-        return isOpen ? expandedOpacity : compactOpacity
+        Self.tintOpacity(style: style, isOpen: isOpen, expanded: expandedOpacity, compact: compactOpacity)
     }
 
-    private var isLiquid: Bool { style == .liquidGlass || style == .liquidGlassClear }
-
-    /// Liquid Glass always has its glass; Black glass only with Blur on and some frost showing.
     private var wantsBlur: Bool {
-        guard style != .solid else { return false }
-        let glass = isLiquid || (blurStrength != .off && frost > 0.001)
-        return glass && (isOpen || compactOpacity < 0.995)
+        Self.drawsBlur(style: style, blur: blurStrength, frost: frost, isOpen: isOpen, compact: compactOpacity)
+    }
+
+    /// How dark the tint layer is. Liquid Clear's open island adds the clear glass's own shade, so
+    /// the island looks like the Settings preview of it.
+    static func tintOpacity(style: IslandGlassStyle, isOpen: Bool, expanded: Double, compact: Double) -> Double {
+        switch style {
+        case .solid: return 1
+        case .liquidGlassClear where isOpen: return 1 - (1 - IslandGlassLook.clearGlassShade) * (1 - expanded)
+        default: return isOpen ? expanded : compact
+        }
+    }
+
+    /// Whether a blur or glass view is drawn under the tint. Liquid Glass always has its glass and
+    /// Black glass has its blur when Blur is on and some frost shows; the closed pill only when it
+    /// isn't solid. Liquid Clear never does: macOS draws its clear glass as a frosted grey over other
+    /// windows, so it is tint, edge and gloss only (and nothing extra runs while the island is closed).
+    static func drawsBlur(style: IslandGlassStyle, blur: IslandBlurStrength, frost: Double, isOpen: Bool, compact: Double) -> Bool {
+        let glass: Bool
+        switch style {
+        case .solid, .liquidGlassClear: glass = false
+        case .liquidGlass: glass = true
+        case .blackGlass: glass = blur != .off && frost > 0.001
+        }
+        return glass && (isOpen || compact < 0.995)
     }
 
     /// The tint colour applies to the open glass; the closed pill stays black like the notch.
@@ -83,12 +101,11 @@ struct IslandBackground: View {
 
     @ViewBuilder
     private var glassLayer: some View {
-        if isLiquid, #available(macOS 26.0, *) {
+        if style == .liquidGlass, #available(macOS 26.0, *) {
             Color.clear
-                .glassEffect(style == .liquidGlassClear ? Glass.clear.tint(.black.opacity(0.12)) : Glass.regular.tint(.black.opacity(0.35)),
-                             in: Rectangle())
+                .glassEffect(Glass.regular.tint(.black.opacity(0.35)), in: Rectangle())
         } else {
-            IslandBlurView(material: blurStrength.material, alpha: isLiquid ? 1 : frost)
+            IslandBlurView(material: blurStrength.material, alpha: style == .liquidGlass ? 1 : frost)
         }
     }
 }

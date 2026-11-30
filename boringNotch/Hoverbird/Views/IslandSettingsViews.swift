@@ -30,9 +30,8 @@ struct IslandAppearanceSettings: View {
     @Default(.liveVideoFPS) private var liveVideoFPS
 
     var body: some View {
-        Form {
-            IslandGlassSection()
-
+        // The glass preview and its Apply bar stay pinned at the top; everything else scrolls under them.
+        IslandGlassEditor {
             Section {
                 Picker("Motion", selection: $motion) {
                     ForEach(IslandMotionStyle.allCases) { Text($0.rawValue).tag($0) }
@@ -76,17 +75,43 @@ struct IslandAppearanceSettings: View {
             } header: {
                 Text("Island behaviour")
             }
-
         }
-        .formStyle(.grouped)
         .navigationTitle("Island")
+    }
+}
+
+/// A settings page whose header (a preview and its Apply bar, in a bordered card) stays put while
+/// the form under it scrolls, so the preview is always next to the control you're changing.
+private struct PinnedHeaderForm<Header: View, Content: View>: View {
+    @ViewBuilder let header: Header
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let card = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(spacing: 0) {
+            VStack(spacing: 8) { header }
+                .padding(12)
+                // Takes the page's width, whatever is inside, so nothing in the header can widen the page.
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .background(card.fill(Color.primary.opacity(0.045)))
+                .overlay(card.strokeBorder(Color.primary.opacity(0.13), lineWidth: 1))
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("settings.pinned-header")
+            Divider()
+            Form { content }
+                .formStyle(.grouped)
+        }
     }
 }
 
 // MARK: - Top bar
 
 /// Settings › Top bar: every tab and button in the island's top bar, each with an on/off switch.
-/// The switches change the preview here; the island changes when you press Apply.
+/// The switches change the preview here (pinned at the top); the island changes when you press Apply.
+/// Default turns everything back on.
 struct IslandTopBarSettings: View {
     @Default(.islandHiddenTabs) private var savedTabs
     @Default(.islandHiddenHeaderButtons) private var savedButtons
@@ -100,23 +125,26 @@ struct IslandTopBarSettings: View {
     private var hiddenTabs: [String] { tabsDraft ?? savedTabs }
     private var hiddenButtons: [String] { buttonsDraft ?? savedButtons }
     private var pending: Bool { Set(hiddenTabs) != Set(savedTabs) || Set(hiddenButtons) != Set(savedButtons) }
+    /// The switches show Hoverbird's default top bar: every tab and button on.
+    private var showsDefault: Bool {
+        Set(hiddenTabs) == Set(Defaults.Keys.islandHiddenTabs.defaultValue)
+            && Set(hiddenButtons) == Set(Defaults.Keys.islandHiddenHeaderButtons.defaultValue)
+    }
 
     var body: some View {
-        Form {
-            Section {
-                TopBarPreview(tabs: previewTabs, buttons: IslandHeaderItem.visible(hidden: hiddenButtons, mirrorOn: mirrorOn))
-                ApplyBar(pending: pending, applied: applied, id: "topbar.top", revert: revert, apply: apply)
-            } footer: {
-                footnote("Switch things off below. The preview changes right away; the island changes when you press Apply.")
-            }
+        PinnedHeaderForm {
+            TopBarPreview(tabs: previewTabs, buttons: IslandHeaderItem.visible(hidden: hiddenButtons, mirrorOn: mirrorOn))
+            footnote("Switch things off below. The preview changes right away; the island changes when you press Apply.")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("topbar.note")
+            ApplyBar(pending: pending, applied: applied, showsDefault: showsDefault, id: "topbar",
+                     useDefault: useDefault, revert: revert, apply: apply)
+        } content: {
             IslandTabsSection(hidden: Binding(get: { hiddenTabs }, set: { tabsDraft = $0; applied = false }))
             IslandHeaderButtonsSection(hidden: Binding(get: { hiddenButtons }, set: { buttonsDraft = $0; applied = false }),
                                        mirrorOn: mirrorOn)
-            Section {
-                ApplyBar(pending: pending, applied: applied, id: "topbar.bottom", revert: revert, apply: apply)
-            }
         }
-        .formStyle(.grouped)
         .navigationTitle("Top bar")
     }
 
@@ -144,68 +172,119 @@ struct IslandTopBarSettings: View {
         buttonsDraft = nil
         applied = false
     }
+
+    /// Every tab and button back on, in the preview; Apply puts it on the island.
+    private func useDefault() {
+        tabsDraft = Defaults.Keys.islandHiddenTabs.defaultValue
+        buttonsDraft = Defaults.Keys.islandHiddenHeaderButtons.defaultValue
+        applied = false
+    }
 }
 
 /// A small picture of the island's top bar with the switches as they are now: tabs on the left,
-/// the notch, then the buttons with Settings last.
+/// the notch, then the buttons with Settings last. Drawn wide enough for every icon, then scaled
+/// down to fit the page (never up), so it can't push the page wider than its window.
 private struct TopBarPreview: View {
     let tabs: [TabModel]
     let buttons: [IslandHeaderItem]
 
+    private static let icon: CGFloat = 16, gap: CGFloat = 7, notchGap: CGFloat = 112, inset: CGFloat = 14, height: CGFloat = 34
+
+    /// Room for the longer side twice over, so the notch stays in the middle like on the island.
+    private var canvasWidth: CGFloat {
+        func row(_ n: Int) -> CGFloat { n > 0 ? CGFloat(n) * Self.icon + CGFloat(n - 1) * Self.gap : 0 }
+        return max(440, 2 * (Self.inset + 8 + max(row(tabs.count), row(buttons.count))) + Self.notchGap)
+    }
+
     var body: some View {
-        ZStack(alignment: .top) {
-            UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14)
-                .fill(Color(white: 0.14))
+        let width = canvasWidth
+        GeometryReader { geo in
+            let k = min(1, geo.size.width / width)
+            bar(width: width)
+                .scaleEffect(k)
+                .frame(width: width * k, height: Self.height * k)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Top bar preview: \(tabs.count) tabs, \(buttons.count) buttons")
+                .accessibilityIdentifier("topbar.preview")
+                .frame(maxWidth: .infinity)
+        }
+        .aspectRatio(width / Self.height, contentMode: .fit)
+        .frame(maxWidth: width)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func bar(width: CGFloat) -> some View {
+        let shape = UnevenRoundedRectangle(bottomLeadingRadius: 14, bottomTrailingRadius: 14)
+        return ZStack(alignment: .top) {
+            shape.fill(Color(white: 0.14))
             HStack(spacing: 0) {
-                HStack(spacing: 7) {
-                    ForEach(tabs) { tab in Image(systemName: tab.icon).frame(width: 16) }
+                HStack(spacing: Self.gap) {
+                    ForEach(tabs) { tab in Image(systemName: tab.icon).frame(width: Self.icon) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Color.clear.frame(width: 112)
-                HStack(spacing: 7) {
-                    ForEach(buttons) { item in Image(systemName: item.icon).frame(width: 16) }
+                Color.clear.frame(width: Self.notchGap)
+                HStack(spacing: Self.gap) {
+                    ForEach(buttons) { item in Image(systemName: item.icon).frame(width: Self.icon) }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 34)
+            .padding(.horizontal, Self.inset)
+            .frame(height: Self.height)
             UnevenRoundedRectangle(bottomLeadingRadius: 8, bottomTrailingRadius: 8)
                 .fill(Color.black)
                 .frame(width: 96, height: 24)
         }
-        .frame(height: 34)
+        .frame(width: width, height: Self.height)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
         .font(.system(size: 11.5))
         .foregroundStyle(Color.white.opacity(0.92))
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Top bar preview: \(tabs.count) tabs, \(buttons.count) buttons")
     }
 }
 
-/// Apply and Revert for settings that wait for Apply, with a line saying where things stand.
+/// Default, Revert and Apply for settings that wait for Apply, with a line saying where things stand.
+/// Default only fills in Hoverbird's own settings; like any other change, Apply puts them on the island.
 private struct ApplyBar: View {
     let pending: Bool
     let applied: Bool
+    /// The controls already show Hoverbird's default, so Default has nothing to do.
+    let showsDefault: Bool
     let id: String
+    let useDefault: () -> Void
     let revert: () -> Void
     let apply: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            if pending {
-                Label("Not applied yet", systemImage: "circle.dashed").foregroundStyle(.orange)
-            } else if applied {
-                Label("Applied to the island", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            } else {
-                Text("Make changes, then press Apply.").foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            Group {
+                if pending {
+                    Label("Not applied yet", systemImage: "circle.dashed").foregroundStyle(.orange)
+                } else if applied {
+                    Label("Applied to the island", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Text("Make changes, then press Apply.").foregroundStyle(.secondary)
+                }
             }
-            Spacer()
+            .lineLimit(1)
+            .truncationMode(.tail)
+            // In a narrow page the status line gives way first; the buttons always keep their size.
+            .layoutPriority(-1)
+            .accessibilityIdentifier("\(id).status")
+            Spacer(minLength: 8)
+            Button("Default", action: useDefault)
+                .disabled(showsDefault)
+                .help("Fill in Hoverbird's own settings. Press Apply to put them on the island.")
+                .fixedSize()
+                .accessibilityIdentifier("\(id).default")
             Button("Revert", action: revert)
                 .disabled(!pending)
+                .help("Drop the changes you haven't applied.")
+                .fixedSize()
                 .accessibilityIdentifier("\(id).revert")
             Button("Apply", action: apply)
                 .buttonStyle(.borderedProminent)
                 .disabled(!pending)
+                .fixedSize()
                 .accessibilityIdentifier("\(id).apply")
         }
     }
@@ -289,8 +368,12 @@ private struct IslandTabsSection: View {
 
 /// Every part of the island's glass, with the Glass Lab's names: presets, glass type, opacity,
 /// frost, tint, edge highlight, gloss, under the notch, text shadow, compact pill and shadow.
-/// Changes show in the preview right away and reach the island when you press Apply.
-private struct IslandGlassSection: View {
+/// The preview and the Apply bar are pinned at the top of the page; `more` (the page's other
+/// sections) scrolls under them with the glass controls. Changes show in the preview right away
+/// and reach the island when you press Apply; Default fills in Hoverbird's own look.
+private struct IslandGlassEditor<More: View>: View {
+    @ViewBuilder let more: More
+
     @Default(.islandGlassStyle) private var style
     @Default(.islandBlurStrength) private var blur
     @Default(.islandExpandedOpacity) private var opacity
@@ -320,19 +403,25 @@ private struct IslandGlassSection: View {
     private var pending: Bool { draft.map { !$0.matches(saved) } ?? false }
 
     var body: some View {
-        Section {
-            VStack(spacing: 8) {
-                GlassPreview(look: look, backdrop: backdrop)
-                    .frame(height: 200)
-                Picker("Behind the island", selection: $backdrop) {
-                    ForEach(GlassPreviewBackdrop.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
+        PinnedHeaderForm {
+            GlassPreview(look: look, backdrop: backdrop)
+                .frame(height: 150)
+            Picker("Behind the island", selection: $backdrop) {
+                ForEach(GlassPreviewBackdrop.allCases) { Text($0.rawValue).tag($0) }
             }
-            .padding(.vertical, 4)
-            ApplyBar(pending: pending, applied: applied, id: "glass.top", revert: revert, apply: apply)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 320)
+            ApplyBar(pending: pending, applied: applied, showsDefault: look.matches(.appDefault), id: "glass",
+                     useDefault: useDefault, revert: revert, apply: apply)
+        } content: {
+            controls
+            more
+        }
+    }
+
+    private var controls: some View {
+        Section {
             GlassPresetGrid(current: look, choose: choose)
             Picker("Glass type", selection: Binding(get: { look.type }, set: { new in
                 edit {
@@ -357,11 +446,10 @@ private struct IslandGlassSection: View {
                 LabeledSlider(title: "Compact pill opacity", value: binding(\.compact), range: 0.4...1, percent: true)
             }
             LabeledSlider(title: "Shadow", value: binding(\.shadow), range: 0...1, percent: true)
-            ApplyBar(pending: pending, applied: applied, id: "glass.bottom", revert: revert, apply: apply)
         } header: {
             Text("Glass")
         } footer: {
-            footnote(look.type.detail + " Changes show in the preview right away and reach the island when you press Apply. Opacity is how dark the glass is: 0% is clear, 100% is solid. Keep the compact pill at 100% so it melts into the camera housing, like iPhone.")
+            footnote(look.type.detail + " Changes show in the preview right away and reach the island when you press Apply; Default fills in Hoverbird's own look. Opacity is how dark the glass is: 0% is clear, 100% is solid. The compact pill is the closed island; it shows beside the camera while something is playing. Keep it at 100% so it melts into the camera housing, like iPhone.")
         }
     }
 
@@ -400,6 +488,12 @@ private struct IslandGlassSection: View {
 
     private func revert() {
         draft = nil
+        applied = false
+    }
+
+    /// Hoverbird's own look (the Black glass preset) in the preview; Apply puts it on the island.
+    private func useDefault() {
+        draft = .appDefault
         applied = false
     }
 }
@@ -445,11 +539,10 @@ private struct GlassSwatch: View {
 
     private var blurRadius: CGFloat {
         switch look.type {
-        case .solid, .tinted: return 0
+        case .solid, .tinted, .liquidClear: return 0
         case .smoked: return 2.5 * look.frost
         case .frosted: return 4 * look.frost
         case .liquid: return 1.7
-        case .liquidClear: return 0.5
         }
     }
 
@@ -466,7 +559,8 @@ private struct GlassSwatch: View {
             if look.type == .solid {
                 Color.black
             } else {
-                IslandTint.color(look.tint).opacity(look.opacity)
+                IslandTint.color(look.tint).opacity(IslandBackground.tintOpacity(
+                    style: look.type.stored(keepingBlur: .strong).style, isOpen: true, expanded: look.opacity, compact: look.compact))
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -524,6 +618,7 @@ private enum GlassPreviewBackdrop: String, CaseIterable, Identifiable {
 
 /// The open island at its real proportions over a window, drawn with the current look so every
 /// glass setting shows at once. Uses in-window blur and glass; the real island blurs the screen.
+/// Liquid Clear is drawn exactly like the island draws it: tint (with its shade), edge and gloss.
 private struct GlassPreview: View {
     let look: IslandGlassLook
     let backdrop: GlassPreviewBackdrop
@@ -548,6 +643,7 @@ private struct GlassPreview: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Preview of the island's glass")
+        .accessibilityIdentifier("glass.preview")
     }
 
     @ViewBuilder private var behind: some View {
@@ -561,12 +657,15 @@ private struct GlassPreview: View {
     private var island: some View {
         let shape = NotchShape(topCornerRadius: cornerRadiusInsets.opened.top, bottomCornerRadius: cornerRadiusInsets.opened.bottom)
         let solid = look.type == .solid
+        // The same tint the island draws (Liquid Clear adds its shade).
+        let tint = IslandBackground.tintOpacity(style: look.type.stored(keepingBlur: .strong).style, isOpen: true,
+                                                expanded: look.opacity, compact: look.compact)
         return ZStack {
             glass
             if solid {
                 Color.black
             } else {
-                IslandTint.color(look.tint).opacity(look.opacity)
+                IslandTint.color(look.tint).opacity(tint)
                 IslandGlassFinish(gloss: look.gloss, blend: look.notch, notchHeight: 38)
             }
             sampleContent
@@ -584,16 +683,15 @@ private struct GlassPreview: View {
 
     @ViewBuilder private var glass: some View {
         switch look.type {
-        case .solid, .tinted:
+        case .solid, .tinted, .liquidClear:
             EmptyView()
         case .smoked:
             Rectangle().fill(.thinMaterial).environment(\.colorScheme, .dark).opacity(look.frost)
         case .frosted:
             Rectangle().fill(.regularMaterial).environment(\.colorScheme, .dark).opacity(look.frost)
-        case .liquid, .liquidClear:
+        case .liquid:
             if #available(macOS 26.0, *) {
-                Color.clear.glassEffect(look.type == .liquidClear ? Glass.clear.tint(.black.opacity(0.12)) : Glass.regular.tint(.black.opacity(0.35)),
-                                        in: Rectangle())
+                Color.clear.glassEffect(Glass.regular.tint(.black.opacity(0.35)), in: Rectangle())
             } else {
                 Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
             }

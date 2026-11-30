@@ -191,7 +191,7 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 <td width="50%" valign="top">
 
 ### 🫧 Make the island yours
-**Settings › Island › Glass** starts from eight looks (Solid black, Black glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight). Then tune opacity, frost, tint, edge highlight, gloss, shadow and what sits under the notch, with a live preview over a web page, code or wallpaper. **Settings › Top bar** turns each tab and button on or off. Nothing changes until you press **Apply**.
+**Settings › Island › Glass** starts from eight looks (Solid black, Black glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight). Then tune opacity, frost, tint, edge highlight, gloss, shadow and what sits under the notch, with a live preview over a web page, code or wallpaper that stays pinned at the top while you scroll. **Settings › Top bar** turns each tab and button on or off. Nothing changes until you press **Apply**, and **Default** brings back Hoverbird's own look.
 
 </td>
 <td width="50%" valign="top">

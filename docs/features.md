@@ -25,11 +25,12 @@ tuned or switched off.
 
 - **Glass you can see through** (*Settings › Island › Glass*): eight looks to start from (Solid black, Black
   glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight), then every part of it: the glass
-  type (including macOS 26's Liquid Glass and its clear variant), opacity from clear to solid, frost, tint
-  (black, graphite, midnight or any colour), edge highlight, gloss, a soft fade or a black header under the
-  notch, text shadow and shadow. A live preview shows it over a web page, code or wallpaper; **Apply** puts it on
-  the island and opens the island for a moment so you can see it. The compact pill stays solid black by default
-  so it melts into the camera housing.
+  type (including macOS 26's Liquid Glass, and Liquid Clear, which keeps what's behind sharp under a light
+  tint), opacity from clear to solid, frost, tint (black, graphite, midnight or any colour), edge highlight,
+  gloss, a soft fade or a black header under the notch, text shadow and shadow. A live preview, pinned at the top
+  of the page while you scroll, shows it over a web page, code or wallpaper; **Apply** puts it on the island and
+  opens the island for a moment so you can see it, and **Default** brings back Hoverbird's own look. The compact
+  pill stays solid black by default so it melts into the camera housing.
 
   <img src="assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview over a web page, code or wallpaper, the Apply bar and eight looks to start from" width="62%">
 
@@ -45,7 +46,7 @@ tuned or switched off.
   Monitor. Tab buttons share the space beside the notch.
 - **Top bar** (*Settings › Top bar*): a switch for every tab and button. What you turn off leaves no gap; the
   rest close up, and with every button on they narrow a little so they still fit beside the notch. A small
-  preview shows the bar before you press **Apply**.
+  preview, pinned at the top, shows the bar before you press **Apply**; **Default** turns everything back on.
 
   <img src="assets/screenshots/settings-top-bar.png" alt="Settings › Top bar: a preview of the bar, switches for the tabs left of the notch and the buttons right of it, and Apply" width="62%">
 

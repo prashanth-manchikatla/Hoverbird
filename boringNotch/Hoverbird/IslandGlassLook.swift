@@ -29,8 +29,8 @@ enum IslandGlassType: String, CaseIterable, Identifiable {
         case .tinted: return "Tinted darkens what's behind but keeps it sharp, like sunglasses. No blur, so it costs the least to draw."
         case .smoked: return "Smoked softly blurs what's behind under the tint."
         case .frosted: return "Frosted strongly blurs what's behind into soft colour."
-        case .liquid: return "Liquid Glass is macOS 26's own glass."
-        case .liquidClear: return "Liquid Clear is the clear variant of macOS 26's glass. It's very see-through, so bright pages need more opacity or text shadow."
+        case .liquid: return "Liquid Glass is macOS 26's own glass. Over other windows macOS draws it as a frosted grey."
+        case .liquidClear: return "Liquid Clear is clear glass: what's behind stays sharp under a light tint, with the glass's edge and gloss. It's the most see-through, so bright pages need more opacity or text shadow."
         }
     }
 
@@ -141,6 +141,28 @@ struct IslandGlassLook: Equatable {
             && near(opacity, other.opacity) && (!type.usesFrost || near(frost, other.frost))
             && near(rim, other.rim) && near(gloss, other.gloss) && near(shadow, other.shadow)
             && near(textShadow, other.textShadow) && near(compact, other.compact)
+    }
+
+    /// Liquid Clear's own shade: the open island is this much darker than its Opacity alone, like the
+    /// clear glass it stands in for. (macOS's real clear glass comes out a frosted grey over other
+    /// windows, so Liquid Clear is drawn as tint, edge and gloss instead.)
+    static let clearGlassShade = 0.12
+
+    /// Hoverbird's look out of the box (the Black glass preset), built from the settings' defaults.
+    /// Settings' Default button brings it back.
+    static var appDefault: IslandGlassLook {
+        let k = Defaults.Keys.self
+        return IslandGlassLook(
+            type: IslandGlassType(style: k.islandGlassStyle.defaultValue, blur: k.islandBlurStrength.defaultValue),
+            opacity: k.islandExpandedOpacity.defaultValue,
+            frost: k.islandFrost.defaultValue,
+            tint: k.islandTint.defaultValue,
+            rim: k.islandGlassRim.defaultValue ? k.islandGlassRimStrength.defaultValue : 0,
+            gloss: k.islandGlassGloss.defaultValue,
+            shadow: k.enableShadow.defaultValue ? k.islandShadowOpacity.defaultValue : 0,
+            notch: k.islandNotchBlend.defaultValue,
+            textShadow: k.islandTextShadow.defaultValue,
+            compact: k.islandCompactOpacity.defaultValue)
     }
 
     /// The look stored now.

@@ -80,6 +80,45 @@ let islandGlassLookTests = TestSuite("IslandGlassLook", [
         let preset = IslandGlassPreset.all.first { $0.name == "Black glass" }
         expectNotNil(preset)
         expect(preset?.look.matches(defaults) == true, "defaults should look like Black glass")
+        // Settings' Default button fills in exactly this look.
+        expect(IslandGlassLook.appDefault.matches(defaults), "Default should be the app's default look")
+        expectEqual(IslandGlassLook.appDefault, defaults)
+    },
+    test("Default stores the default style and blur, so the island goes back to Black glass") {
+        let stored = IslandGlassLook.appDefault.type.stored(keepingBlur: .off)
+        expectEqual(stored.style, Defaults.Keys.islandGlassStyle.defaultValue)
+        expectEqual(stored.blur, Defaults.Keys.islandBlurStrength.defaultValue)
+        expect(IslandGlassLook.appDefault.rim > 0.004, "the default keeps its edge highlight on")
+        expect(IslandGlassLook.appDefault.shadow > 0.004, "the default keeps its shadow on")
+    },
+    test("Liquid Clear never draws a glass or blur view, open or closed") {
+        for blur in IslandBlurStrength.allCases {
+            for open in [true, false] {
+                for compact in [0.5, 0.68, 1.0] {
+                    expect(!IslandBackground.drawsBlur(style: .liquidGlassClear, blur: blur, frost: 1, isOpen: open, compact: compact),
+                           "Liquid Clear blur \(blur) open \(open) compact \(compact)")
+                }
+            }
+        }
+    },
+    test("the other glass types keep their blur or glass") {
+        expect(IslandBackground.drawsBlur(style: .liquidGlass, blur: .off, frost: 0, isOpen: true, compact: 1))
+        expect(IslandBackground.drawsBlur(style: .blackGlass, blur: .strong, frost: 1, isOpen: true, compact: 1))
+        expect(!IslandBackground.drawsBlur(style: .blackGlass, blur: .off, frost: 1, isOpen: true, compact: 1), "Tinted has no blur")
+        expect(!IslandBackground.drawsBlur(style: .blackGlass, blur: .strong, frost: 0, isOpen: true, compact: 1), "no frost, no blur")
+        expect(!IslandBackground.drawsBlur(style: .solid, blur: .strong, frost: 1, isOpen: true, compact: 0.5))
+        // Closed: only a see-through pill needs the blur behind it.
+        expect(!IslandBackground.drawsBlur(style: .blackGlass, blur: .strong, frost: 1, isOpen: false, compact: 1))
+        expect(IslandBackground.drawsBlur(style: .blackGlass, blur: .strong, frost: 1, isOpen: false, compact: 0.7))
+    },
+    test("Liquid Clear's open tint adds the clear glass's shade; the closed pill uses its own opacity") {
+        let open = IslandBackground.tintOpacity(style: .liquidGlassClear, isOpen: true, expanded: 0.22, compact: 0.68)
+        expectClose(open, 1 - (1 - IslandGlassLook.clearGlassShade) * (1 - 0.22))
+        expectClose(IslandBackground.tintOpacity(style: .liquidGlassClear, isOpen: true, expanded: 1, compact: 1), 1)
+        expectClose(IslandBackground.tintOpacity(style: .liquidGlassClear, isOpen: false, expanded: 0.22, compact: 0.68), 0.68)
+        expectClose(IslandBackground.tintOpacity(style: .blackGlass, isOpen: true, expanded: 0.74, compact: 1), 0.74)
+        expectClose(IslandBackground.tintOpacity(style: .liquidGlass, isOpen: true, expanded: 0.3, compact: 1), 0.3)
+        expectClose(IslandBackground.tintOpacity(style: .solid, isOpen: true, expanded: 0.2, compact: 0.5), 1)
     },
     test("the Liquid Glass preset matches the values the Glass Lab saved") {
         // As read back from preferences written with `defaults write -float` (float noise included).
