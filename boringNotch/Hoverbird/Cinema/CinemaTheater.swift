@@ -134,6 +134,14 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var globalClickMonitor: Any?
     private var activeObserver: Any?
     private var resignObserver: Any?
+    /// When the Space last changed (a swipe, Ctrl ←/→, Mission Control): tells leaving for another
+    /// Space apart from macOS merely revealing a full-screen app's menu bar.
+    private var spaceObserver: Any?
+    private var lastSpaceChange = Date.distantPast
+    /// The last time the Theater took the keyboard back after a menu-bar reveal (see holdThroughMenuBarPeek).
+    private var peekReclaimedAt = Date.distantPast
+    /// Waits for the pointer to come down off the menu bar before taking the keyboard back.
+    private var peekPollTimer: Timer?
     private var previousApp: NSRunningApplication?
     /// The Safari tab moved off the movie for a single playback (put back when the Theater closes).
     private var savedSafariTab: SafariControl.MovedTab?
@@ -331,6 +339,9 @@ final class CinemaTheater: NSObject, ObservableObject {
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         if let sourceReturnObserver { NSWorkspace.shared.notificationCenter.removeObserver(sourceReturnObserver) }
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        peekPollTimer?.invalidate()
+        peekPollTimer = nil
         lockCancellable?.cancel()
         let ws = NSWorkspace.shared.notificationCenter
         protectedStateObservers.forEach { ws.removeObserver($0) }
@@ -340,6 +351,7 @@ final class CinemaTheater: NSObject, ObservableObject {
         activeObserver = nil
         resignObserver = nil
         sourceReturnObserver = nil
+        spaceObserver = nil
         lockCancellable = nil
         protectedStateObservers.removeAll()
         screensaverObservers.removeAll()
@@ -1122,37 +1134,54 @@ final class CinemaTheater: NSObject, ObservableObject {
         }
         // You switched to another app (Hoverbird is no longer active): drop the full screen into the
         // floating mini player, so the film keeps playing over whatever you do next — like leaving a
-        // video in the Apple TV app. This is the reliable signal: Hoverbird resigns only when another
-        // app really comes forward — hovering the island or using the notch keeps it active, so the
-        // mini player never pops up by surprise. A short delay ignores a momentary flick away, and we
-        // only minimise while still in the full Theater and still in the background. Tap the mini
-        // player to come back to full screen.
+        // video in the Apple TV app. Hovering the island or using the notch keeps Hoverbird active.
+        // One thing that is NOT you leaving: over an app that is itself full screen (Netflix, Prime
+        // Video…), touching the top of the screen makes macOS reveal THAT app's menu bar — under the
+        // Theater — and make it the active app. leaveCheck tells the two apart (see isMenuBarPeek).
+        // A short delay ignores a momentary flick away, and we only minimise while still in the full
+        // Theater and still in the background. Tap the mini player to come back to full screen.
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { CinemaTheater.shared.cineLog("didResignActive") }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                MainActor.assumeIsolated {
-                    let theater = CinemaTheater.shared
-                    theater.cineLog("resign→minimize check")
-                    guard theater.isOpen, !theater.isPiP, !NSApp.isActive else { return }
-                    theater.minimizeToPiP(activating: false)
-                }
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                theater.cineLog("didResignActive")
+                // Where the pointer is the moment macOS takes the focus away — a menu-bar reveal
+                // happens with the pointer at the top edge.
+                theater.scheduleLeaveCheck(pointerWasAtTop: Self.pointerInMenuBarStrip())
             }
         }
         // Switch back to the OTT in its own app while the mini player floats → bring the film back
         // to the full Theater. This only EXPANDS (never minimises or closes), so even if the OTT app
         // comes forward for a moment it can't cause the open/close churn the old version did.
+        // While the full Theater holds through a menu-bar reveal (Hoverbird isn't active), another
+        // app coming forward is checked the same way as Hoverbird resigning.
         sourceReturnObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { note in
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                guard theater.isOpen, theater.isPiP,
-                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      let bundle = app.bundleIdentifier, bundle == theater.sourceBundleID else { return }
-                theater.cineLog("source app returned → expand")
-                theater.expandFromPiP()
+                guard theater.isOpen,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                let atTop = Self.pointerInMenuBarStrip()
+                if theater.isPiP {
+                    guard let bundle = app.bundleIdentifier, bundle == theater.sourceBundleID else { return }
+                    theater.sourceCameForward(app, pointerWasAtTop: atTop)
+                } else if app.processIdentifier != getpid(), !NSApp.isActive {
+                    theater.scheduleLeaveCheck(pointerWasAtTop: atTop)
+                }
+            }
+        }
+        // Space changes: remembered for sourceCameForward, and — while the full Theater holds through a
+        // menu-bar reveal, when Hoverbird has no focus to lose — a swipe away still drops to the mini.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                theater.lastSpaceChange = Date()
+                theater.cineLog("activeSpaceDidChange")
+                if theater.isOpen, !theater.isPiP, !NSApp.isActive { theater.scheduleLeaveCheck(pointerWasAtTop: false) }
             }
         }
         // A film must never show on the lock screen. IslandLockScreen is the CGSession-confirmed lock
@@ -1249,6 +1278,183 @@ final class CinemaTheater: NSObject, ObservableObject {
             }
         }
         return true
+    }
+
+    // MARK: Leaving the full Theater — or only a menu-bar reveal
+
+    private var leaveCheckPending = false
+    private var leaveCheckPointerAtTop = false
+
+    /// Runs leaveCheck a moment after Hoverbird stops being the active app (or, while it already
+    /// isn't, another app comes forward or the Space changes) — a flick away and back doesn't count.
+    /// Several triggers for the same moment make one check.
+    private func scheduleLeaveCheck(pointerWasAtTop: Bool) {
+        leaveCheckPointerAtTop = leaveCheckPointerAtTop || pointerWasAtTop
+        guard !leaveCheckPending else { return }
+        leaveCheckPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                let atTop = theater.leaveCheckPointerAtTop
+                theater.leaveCheckPending = false
+                theater.leaveCheckPointerAtTop = false
+                theater.leaveCheck(pointerWasAtTop: atTop)
+            }
+        }
+    }
+
+    /// Still in the full Theater with another app active: you left (→ the mini player), unless macOS
+    /// only revealed the menu bar of the full-screen app underneath (→ the Theater stays and takes the
+    /// keyboard back).
+    private func leaveCheck(pointerWasAtTop: Bool) {
+        cineLog("resign→minimize check")
+        guard isOpen, !isPiP, !NSApp.isActive else { return }
+        if isMenuBarPeek(pointerWasAtTop: pointerWasAtTop) {
+            holdThroughMenuBarPeek()
+        } else {
+            minimizeToPiP(activating: false)
+        }
+    }
+
+    /// Over an app that is itself full screen (the Netflix web app, Prime Video, VS Code…), the Theater
+    /// shares that app's Space. When the pointer touches the top of the screen — to reach the island
+    /// or the Exit / Minimize bar — that app reveals its menu bar (hidden under the Theater) and macOS
+    /// makes it the active app. You haven't left: the Theater is still on the Space you're on, the
+    /// pointer is at the top, and the app now active is the one whose full-screen window lies under
+    /// the Theater. Another Space, another app, or the pointer anywhere else is you leaving.
+    private func isMenuBarPeek(pointerWasAtTop: Bool) -> Bool {
+        guard let window else { return false }
+        let onSpace = window.isVisible && window.isOnActiveSpace
+        let atTop = pointerWasAtTop || Self.pointerInMenuBarStrip()
+        let fills = frontAppFillsTheaterScreen()
+        let peek = Self.isMenuBarPeek(theaterOnActiveSpace: onSpace, pointerAtTop: atTop, frontAppFillsScreen: fills)
+        cineLog("leave check: onSpace=\(onSpace) pointerAtTop=\(atTop) frontFills=\(fills) " +
+                "front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?") → \(peek ? "menu-bar reveal, stay" : "left → mini")")
+        return peek
+    }
+
+    /// The decision on its own (TheaterFocusTests).
+    nonisolated static func isMenuBarPeek(theaterOnActiveSpace: Bool, pointerAtTop: Bool, frontAppFillsScreen: Bool) -> Bool {
+        theaterOnActiveSpace && pointerAtTop && frontAppFillsScreen
+    }
+
+    /// The pointer is in the strip at the top of the screen it's on.
+    static func pointerInMenuBarStrip() -> Bool {
+        let point = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: {
+            point.x >= $0.frame.minX && point.x <= $0.frame.maxX && point.y >= $0.frame.minY && point.y <= $0.frame.maxY + 1
+        }) else { return false }
+        return isInMenuBarStrip(point, screenFrame: screen.frame, safeAreaTop: screen.safeAreaInsets.top)
+    }
+
+    /// The menu bar's strip: the notch's height (or a menu bar's, on a screen without a notch), plus a
+    /// little slack for a pointer still coming to rest. AppKit coordinates (y grows upwards).
+    nonisolated static func isInMenuBarStrip(_ point: CGPoint, screenFrame: CGRect, safeAreaTop: CGFloat) -> Bool {
+        let strip = max(safeAreaTop, 24) + 8
+        return point.x >= screenFrame.minX && point.x <= screenFrame.maxX
+            && point.y >= screenFrame.maxY - strip && point.y <= screenFrame.maxY + 1
+    }
+
+    /// The app now active has a window filling the Theater's screen beneath it — its full-screen window.
+    private func frontAppFillsTheaterScreen() -> Bool {
+        appFillsTheaterScreen(NSWorkspace.shared.frontmostApplication)
+    }
+
+    /// The app has a window filling the Theater's screen on the Space you're on (on screen now, under
+    /// the Theater or the mini player) — a full-screen app's own window.
+    private func appFillsTheaterScreen(_ app: NSRunningApplication?) -> Bool {
+        guard let app, app.processIdentifier != getpid(),
+              let screenRect = window?.frame ?? NSScreen.main?.frame else { return false }
+        let main = NSScreen.screens.first?.frame.height ?? screenRect.height
+        // CoreGraphics' top-left coordinates for the Theater.
+        let theaterRect = CGRect(x: screenRect.minX, y: main - screenRect.maxY, width: screenRect.width, height: screenRect.height)
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for info in list where (info[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier
+                               && (info[kCGWindowLayer as String] as? Int) == 0 {
+            guard let bounds = info[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let rect = CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+            let overlap = rect.intersection(theaterRect)
+            if !overlap.isNull, overlap.width * overlap.height >= theaterRect.width * theaterRect.height * 0.8 { return true }
+        }
+        return false
+    }
+
+    /// Keep the Theater exactly as it is and give it the keyboard back — otherwise your keys would go
+    /// to the paused app hidden underneath (Space would start it playing alongside the Theater). At
+    /// once the first time; if macOS does it again straight away (the pointer is still up there), once
+    /// the pointer comes down off the menu bar, so the two apps can't pass the focus back and forth.
+    private func holdThroughMenuBarPeek() {
+        if Date().timeIntervalSince(peekReclaimedAt) > 2 {
+            reclaimFocusAfterPeek()
+        } else {
+            waitForPointerToLeaveMenuBar()
+        }
+    }
+
+    private func reclaimFocusAfterPeek() {
+        guard isOpen, !isPiP, let window, let webView, window.isOnActiveSpace else { return }
+        peekReclaimedAt = Date()
+        cineLog("menu-bar reveal → the Theater takes the keyboard back")
+        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(webView)
+    }
+
+    private func waitForPointerToLeaveMenuBar() {
+        guard peekPollTimer == nil else { return }
+        cineLog("menu-bar reveal again → keyboard back once the pointer comes down")
+        let started = Date()
+        peekPollTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                // Over: you're back in Hoverbird, the full Theater is gone, or it's been a long while
+                // (a click on the Theater still brings the keyboard back).
+                let over = !theater.isOpen || theater.isPiP || NSApp.isActive || Date().timeIntervalSince(started) > 120
+                guard over || !Self.pointerInMenuBarStrip() else { return }
+                timer.invalidate()
+                theater.peekPollTimer = nil
+                if !over { theater.reclaimFocusAfterPeek() }
+            }
+        }
+    }
+
+    /// The film's own app came forward while the mini player floats: you went back to it, so the film
+    /// goes back to full screen — at once, as always, unless the pointer is at the top of the Space
+    /// that app already fills: then it may only have revealed its menu bar, and nothing changes. (Coming
+    /// from another Space — ⌘Tab, the Dock — its window isn't on screen yet: macOS switches the Space a
+    /// moment after the app comes forward, so that still expands at once.) A swipe back with the
+    /// pointer up there changes the Space too, and its notice can come just after: look again shortly.
+    private func sourceCameForward(_ app: NSRunningApplication, pointerWasAtTop: Bool) {
+        let alreadyOnScreen = pointerWasAtTop && appFillsTheaterScreen(app)
+        if Self.isSourceReturn(pointerAtTop: pointerWasAtTop, appAlreadyOnScreen: alreadyOnScreen,
+                               secondsSinceSpaceChange: Date().timeIntervalSince(lastSpaceChange)) {
+            cineLog("source app returned → expand")
+            expandFromPiP()
+            return
+        }
+        let cameAt = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                guard theater.isOpen, theater.isPiP,
+                      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == theater.sourceBundleID else { return }
+                if Self.isSourceReturn(pointerAtTop: true, appAlreadyOnScreen: true,
+                                       secondsSinceSpaceChange: cameAt.timeIntervalSince(theater.lastSpaceChange)) {
+                    theater.cineLog("source app returned (Space changed) → expand")
+                    theater.expandFromPiP()
+                } else {
+                    theater.cineLog("source app's menu bar revealed (pointer at the top) → stay mini")
+                }
+            }
+        }
+    }
+
+    /// The decision on its own (TheaterFocusTests): you came back to the film's app — unless the pointer
+    /// is at the top of the Space that app already fills and the Space didn't change within a second of
+    /// it coming forward (either order): then only its menu bar showed.
+    nonisolated static func isSourceReturn(pointerAtTop: Bool, appAlreadyOnScreen: Bool, secondsSinceSpaceChange: TimeInterval) -> Bool {
+        !pointerAtTop || !appAlreadyOnScreen || abs(secondsSinceSpaceChange) <= 1
     }
 
     /// Keys meant for the Theater: its own window, the island above it (you just used the island),

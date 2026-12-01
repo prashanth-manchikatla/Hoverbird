@@ -27,6 +27,7 @@ let suites: [TestSuite] = [
     aiPricingTests,
     claudeLogTests,
     theaterPolicyTests,
+    theaterFocusTests,
     lockScreenTests,
     diagnosticsRedactionTests,
     privateFilesTests,

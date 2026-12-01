@@ -100,6 +100,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - AI Usage showed the Claude plan you signed in with (Pro after an upgrade to Max); the plan now comes from
   the account profile Claude Code keeps current.
 - Copy OTP missed a code followed by a full stop or a comma ("Your code is 482913. Don't share it.").
+- Cinema: in the full-screen Theater, moving the pointer to the top of the screen — towards the island or the
+  Exit / Minimize buttons — could shrink the film into the mini player by itself. Over an app that is itself
+  full screen (the Netflix web app, Prime Video…), macOS reveals that app's menu bar when the pointer touches
+  the top and makes it the active app, which looked like you switching apps. The Theater now stays as it is and
+  keeps the keyboard; it still becomes the mini player when you really leave (another app, another Space, Esc
+  or Minimize). The same reveal no longer brings a floating mini player back to full screen either.
 
 ### Security
 
