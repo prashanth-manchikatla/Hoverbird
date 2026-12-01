@@ -106,6 +106,35 @@ final class ScaledVideoHost: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// Lets the mini player show its resize arrows while ANOTHER app is in front. macOS normally shows
+/// only the frontmost app's cursor and quietly ignores everyone else's, and the mini usually floats
+/// over some other app, so its arrows never appeared. SkyLight's per-connection
+/// "SetsCursorInBackground" property lifts that. It's switched on only for the instant of each set
+/// and straight back off: the cursor stays as set (verified on macOS 26.6), and nothing else in
+/// Hoverbird can ever change your cursor from the background. Leaving the player hands the cursor
+/// back to the app underneath by itself. Reached by dlsym like the other SkyLight calls here: if a
+/// future macOS drops it, the arrows just show only while Hoverbird is in front, as before.
+@MainActor
+private enum MiniCursor {
+    private typealias F_MainConn = @convention(c) () -> Int32
+    private typealias F_SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+
+    private static let allowInBackground: ((Bool) -> Void)? = {
+        guard let lib = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW),
+              let mainConn = dlsym(lib, "SLSMainConnectionID"),
+              let setProperty = dlsym(lib, "SLSSetConnectionProperty") else { return nil }
+        let cid = unsafeBitCast(mainConn, to: F_MainConn.self)()
+        let set = unsafeBitCast(setProperty, to: F_SetProperty.self)
+        return { on in _ = set(cid, cid, "SetsCursorInBackground" as CFString, on ? kCFBooleanTrue : kCFBooleanFalse) }
+    }()
+
+    static func show(_ cursor: NSCursor) {
+        allowInBackground?(true)
+        cursor.set()
+        allowInBackground?(false)
+    }
+}
+
 /// The floating mini player: the scaled web view at the back, a light control overlay on top, and
 /// the window gestures (drag to move, shove past an edge to tuck, hover to show the controls).
 final class TheaterPiPContainer: NSView {
@@ -293,6 +322,11 @@ final class TheaterPiPContainer: NSView {
         pointerInside = true
         showControls()
         if tuckedEdge != nil { peek(true) }
+        updateCursor(at: convert(event.locationInWindow, from: nil))
+        // When the pointer crosses into a window of an app that isn't in front, macOS puts up its own
+        // plain arrow a moment AFTER telling us, so coming straight onto an edge ended on that arrow
+        // (a late cursor from the app you came from can land the same way). Set ours again just after.
+        cursorAgainSoon()
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -302,23 +336,47 @@ final class TheaterPiPContainer: NSView {
 
     override func mouseExited(with event: NSEvent) {
         pointerInside = false
+        cursorAgain.forEach { $0.cancel() }
         scheduleHide(after: 0.1)
         if tuckedEdge != nil { peek(false) }
-        if showingResizeCursor { showingResizeCursor = false; NSCursor.arrow.set() }
+        // Only matters while Hoverbird is in front: otherwise the app underneath already has its own
+        // cursor back.
+        if let shown = shownCursor, shown !== NSCursor.arrow { NSCursor.arrow.set() }
+        shownCursor = nil
     }
 
-    /// The resize cursor as the pointer moves over an edge or corner. Cursor rects cover the mini only
-    /// while it is the key window; this also covers Hoverbird being frontmost with the mini not key.
-    /// (While another app is frontmost, macOS keeps that app's cursor — no app can change it then.)
-    private var showingResizeCursor = false
+    /// The mini player's cursor, whichever app is in front: resize arrows on its edges and corners, a
+    /// pointing hand over its buttons, the plain arrow over the picture (and anywhere while tucked,
+    /// when the sliver only moves). Cursor rects only work while the mini is the key window, and macOS
+    /// normally shows only the FRONTMOST app's cursor, so while you were in another app (the usual
+    /// case: the mini floats over it) the arrows never appeared and a click meant to resize looked like
+    /// a tap on the picture. MiniCursor sets it from the background too. Once the pointer leaves the
+    /// player, the app underneath shows its own cursor again by itself.
+    private var shownCursor: NSCursor?
     private func updateCursor(at point: NSPoint) {
-        let zone = tuckedEdge == nil && !overButton(point) ? resizeZone(for: point) : []
-        if let cursor = Self.cursor(for: zone) {
-            cursor.set()
-            showingResizeCursor = true
-        } else if showingResizeCursor {
-            showingResizeCursor = false
-            NSCursor.arrow.set()
+        guard bounds.contains(point) else { return }
+        let cursor: NSCursor
+        if overButton(point) {
+            cursor = .pointingHand
+        } else {
+            cursor = Self.cursor(for: tuckedEdge == nil ? resizeZone(for: point) : []) ?? .arrow
+        }
+        MiniCursor.show(cursor)
+        shownCursor = cursor
+    }
+
+    private var cursorAgain: [DispatchWorkItem] = []
+    /// Sets the cursor again for where the pointer is now, a beat later: after the pointer came in,
+    /// or after the player moved under a pointer that stayed still.
+    private func cursorAgainSoon() {
+        cursorAgain.forEach { $0.cancel() }
+        cursorAgain = [0.08, 0.3].map { delay in
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.pointerInside, let window = self.window else { return }
+                self.updateCursor(at: self.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return work
         }
     }
 
@@ -387,6 +445,7 @@ final class TheaterPiPContainer: NSView {
         // visible sliver is nearly all edge, so pull it back out first (click or drag), then resize.
         resizeEdges = tuckedEdge == nil ? resizeZone(for: convert(event.locationInWindow, from: nil)) : []
         resizeStartFrame = window?.frame ?? .zero
+        if let cursor = Self.cursor(for: resizeEdges) { MiniCursor.show(cursor) }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -395,9 +454,11 @@ final class TheaterPiPContainer: NSView {
         let dx = now.x - dragStartMouse.x, dy = now.y - dragStartMouse.y
         if abs(dx) > 3 || abs(dy) > 3 { didDrag = true }
         if !resizeEdges.isEmpty {
-            // Resizing starts only once the pointer really moves: a click that lands in the edge band
-            // stays a tap (expand to full screen), exactly like a tap anywhere else on the picture.
+            // Resizing starts only once the pointer really moves (more than 3 pt), so a slightly shaky
+            // click never jolts the size. A click in the band that doesn't move does nothing (mouseUp).
             guard didDrag else { return }
+            // Keep the arrows on while the edge follows the pointer, even if it runs ahead of the window.
+            if let cursor = Self.cursor(for: resizeEdges) { MiniCursor.show(cursor) }
             var f = resizeStartFrame
             // Move the grabbed edge(s); the opposite edge stays put (grow left ⇒ origin moves + width
             // grows). Any corner moves both of its edges, so you can resize to any ratio.
@@ -419,7 +480,8 @@ final class TheaterPiPContainer: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        let resized = didDrag && !resizeEdges.isEmpty
+        let grabbedEdge = !resizeEdges.isEmpty
+        let resized = didDrag && grabbedEdge
         resizeEdges = []
         if resized {
             // A resize keeps the mini wherever it is, only nudged back inside the screen if it grew
@@ -432,9 +494,13 @@ final class TheaterPiPContainer: NSView {
             settleAfterDrag()
         } else if tuckedEdge != nil {
             untuck()
+        } else if grabbedEdge {
+            // A click on the edge or corner band, where the resize arrows show, is a resize that
+            // didn't move. It never opens the full screen: you were reaching for the edge.
         } else {
-            // A tap on the picture (not a control, not a drag) goes back to full screen, like
-            // tapping the iPhone's mini player. Controls appear on hover, so a tap is free to expand.
+            // A tap on the picture (not a control, not a drag, not the edge band) goes back to full
+            // screen, like tapping the iPhone's mini player. Controls appear on hover, so a tap is
+            // free to expand.
             onExpand?()
         }
     }
@@ -589,7 +655,9 @@ final class TheaterPiPContainer: NSView {
     }
 
     /// Every move ends with onMoved, so the Theater can pin the player back to the screen (moving a
-    /// window — a drag, a tuck, a peek, a resize — makes macOS put it on the current Space).
+    /// window — a drag, a tuck, a peek, a resize — makes macOS put it on the current Space). The
+    /// pointer may now sit on a different part of the player (an edge after an untuck), so the
+    /// cursor is set again for it.
     private func move(_ window: NSWindow, to frame: NSRect, animated: Bool) {
         if animated {
             NSAnimationContext.runAnimationGroup({ context in
@@ -597,11 +665,15 @@ final class TheaterPiPContainer: NSView {
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 window.animator().setFrame(frame, display: true)
             }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated { self?.onMoved?() }
+                MainActor.assumeIsolated {
+                    self?.onMoved?()
+                    self?.cursorAgainSoon()
+                }
             })
         } else {
             window.setFrame(frame, display: true)
             onMoved?()
+            cursorAgainSoon()
         }
     }
 }

@@ -96,10 +96,11 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   switch to another app or swipe to another Space, and the film keeps playing in a small window that floats over
   everything and stays fixed to the screen while Spaces slide past, like the iPhone's. Drag it
   anywhere: let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull
-  it back), less and it springs back inside. Resize it from any edge or corner — the picture fills it, cropped
-  evenly, never with bars — mute it (on sites with their own mute button, such as JioHotstar, that button is
-  pressed too, so the site agrees), click it to go back to full screen, or close only the floating window — the
-  film carries on where you were watching it. It applies to OTT films only; YouTube never uses the Theater.
+  it back), less and it springs back inside. Resize it from any edge or corner, where the resize arrows show even
+  while you're in another app — the picture fills it, cropped evenly, never with bars — mute it (on sites with
+  their own mute button, such as JioHotstar, that button is pressed too, so the site agrees), click the picture
+  to go back to full screen (a click on the edge never does), or close only the floating window — the film
+  carries on where you were watching it. It applies to OTT films only; YouTube never uses the Theater.
 
   <img src="assets/screenshots/cinema-mini-player.png" alt="The mini player over an editor: play/pause, ±10 s, mute, expand, close and the time" width="49%"> <img src="assets/screenshots/cinema-mini-shapes.png" alt="The mini player resized tall, square and wide; the picture fills every shape" width="49%">
 

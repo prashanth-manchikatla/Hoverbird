@@ -24,8 +24,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Cinema picture-in-picture:** leave the full-screen Theater (Esc or Minimize) and the film keeps playing in a
   small window that floats over everything and follows you between Spaces, like the iPhone's. Drag it anywhere:
   let go more than halfway past an edge and it tucks to a sliver there (hover to peek, click to pull it back),
-  less and it springs back inside. Resize it from any edge or corner (the picture fills it), mute it, click it to
-  go back to full screen, or close just the floating window — the film carries on where you were watching it.
+  less and it springs back inside. Resize it from any edge or corner, where the resize arrows show even while
+  you're in another app (the picture fills it), mute it, click the picture to go back to full screen (a click on
+  the edge never does), or close just the floating window — the film carries on where you were watching it.
   OTT only; YouTube never uses the Theater.
 - **Wings:** the island opens like a bird spreading its wings — real feathers, coverts to primaries, with the
   lower body and tail — then the island's glass fills out from the bird until it becomes the island; closing
