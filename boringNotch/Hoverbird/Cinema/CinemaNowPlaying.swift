@@ -84,6 +84,10 @@ final class CinemaNowPlaying {
     /// Every Now Playing update passes through here (MusicManager): fills in what the
     /// service left out with what its page shows.
     func enrich(_ raw: PlaybackState) -> PlaybackState {
+        var raw = raw
+        if let own = Bundle.main.bundleIdentifier {
+            raw.bundleIdentifier = Self.nowPlayingApp(raw.bundleIdentifier, theaterOpen: CinemaTheater.shared.isOpen, own: own)
+        }
         guard Defaults[.cinemaModeEnabled], let page, page.source == raw.bundleIdentifier else { return raw }
         var state = raw
         let generic = isGeneric(raw.title, source: raw.bundleIdentifier)
@@ -114,6 +118,17 @@ final class CinemaNowPlaying {
             state.playbackRate = 1
         }
         return state
+    }
+
+    /// The app a Now Playing update belongs to. With "Reuse my browser sign-in" on, the Theater runs on an
+    /// in-memory website data store (your browser's sign-in is never written to disk), and WebKit treats
+    /// such a session like private browsing: Now Playing then names only WebKit's media process — no app,
+    /// no title — so the island lost the Theater's title, time and picture modes. While the Theater is
+    /// open, a WebKit player that names no app is the Theater: it's Hoverbird's, as Now Playing says
+    /// without reuse. (A player that does name its app — a browser, a web app — is never changed.)
+    nonisolated static func nowPlayingApp(_ bundleID: String, theaterOpen: Bool, own: String) -> String {
+        let appLessWebKit = bundleID == "com.apple.WebKit.GPU" || bundleID == "com.apple.WebKit.WebContent"
+        return theaterOpen && appLessWebKit ? own : bundleID
     }
 
     /// Lyrics are looked up on the web by title: never for movies and shows.

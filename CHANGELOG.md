@@ -106,6 +106,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the top and makes it the active app, which looked like you switching apps. The Theater now stays as it is and
   keeps the keyboard; it still becomes the mini player when you really leave (another app, another Space, Esc
   or Minimize). The same reveal no longer brings a floating mini player back to full screen either.
+- Cinema: with "Reuse my browser sign-in" on, the island lost the film's title, time left and the Fit / Fill /
+  Smart / Stretch picker as soon as the film moved into the Theater. That sign-in is kept in memory only, and for
+  such a session macOS reports what's playing without naming the app (as it does for private browsing); Hoverbird
+  now recognises it as the Theater's, so the island shows the same Cinema controls as before.
 
 ### Security
 

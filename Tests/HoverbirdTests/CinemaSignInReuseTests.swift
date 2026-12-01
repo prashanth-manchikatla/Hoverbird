@@ -52,4 +52,16 @@ let cinemaSignInReuseTests = TestSuite("Cinema sign-in reuse", [
     test("reuse is off until you turn it on") {
         expectEqual(Defaults.Keys.theaterReuseSafariSignIn.defaultValue, false)
     },
+    test("with reuse's in-memory sign-in, what the Theater plays is still Hoverbird's in Now Playing") {
+        let own = "app.hoverbird.mac"
+        // WebKit names no app for an in-memory (private-like) session: while the Theater is open, that's the Theater.
+        expectEqual(CinemaNowPlaying.nowPlayingApp("com.apple.WebKit.GPU", theaterOpen: true, own: own), own)
+        expectEqual(CinemaNowPlaying.nowPlayingApp("com.apple.WebKit.WebContent", theaterOpen: true, own: own), own)
+        // With the Theater closed it isn't ours (a private Safari window, say).
+        expectEqual(CinemaNowPlaying.nowPlayingApp("com.apple.WebKit.GPU", theaterOpen: false, own: own), "com.apple.WebKit.GPU")
+        // A player that names its app is never changed: the Netflix web app, Safari, Prime Video.
+        for app in ["com.apple.Safari.WebApp.A98DD369-823C-48CA-A6B3-FFBEFFA6922A", "com.apple.Safari", "com.amazon.aiv.AIVApp", own] {
+            expectEqual(CinemaNowPlaying.nowPlayingApp(app, theaterOpen: true, own: own), app)
+        }
+    },
 ])
