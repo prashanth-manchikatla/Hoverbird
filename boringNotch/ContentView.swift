@@ -146,6 +146,14 @@ struct ContentView: View {
         }()
         
         ZStack(alignment: .top) {
+            // Hoverbird: while open, every point of the island takes the click — also on its glass, which
+            // non-hit-testable views draw (macOS lets clicks through those), and where the glass hasn't
+            // spread yet — so nothing falls through to the menu bar or app below (IslandHitArea).
+            // No transition: it must be there from the first frame and gone the moment the island closes.
+            if vm.notchState == .open {
+                IslandHitArea(height: vm.notchSize.height, cornerRadiusScaling: Defaults[.cornerRadiusScaling])
+                    .transition(.identity)
+            }
             if wingsActive {
                 IslandWingsLayer(progress: wingProgress, pill: wingPill, driftTrigger: featherDrift)
                     .transition(.identity)
