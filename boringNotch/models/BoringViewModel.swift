@@ -203,6 +203,8 @@ class BoringViewModel: NSObject, ObservableObject {
         if notchState != .open {
             let p = NSEvent.mouseLocation
             islandLog.notice("open (pointer \(Int(p.x), privacy: .public),\(Int(p.y), privacy: .public))")
+            // Hoverbird: an app's open menu would keep the pointer and draw over the island.
+            OtherAppMenuCloser.islandOpened(screenUUID: screenUUID)
         }
         self.notchSize = openNotchSize
         self.notchState = .open
@@ -221,6 +223,7 @@ class BoringViewModel: NSObject, ObservableObject {
             let p = NSEvent.mouseLocation
             islandLog.notice("close (pointer \(Int(p.x), privacy: .public),\(Int(p.y), privacy: .public))")
             IslandMemory.trimSoon()
+            OtherAppMenuCloser.islandClosed()
         }
         if isCameraExpanded {
             webcamManager.stopSession()

@@ -62,6 +62,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (Liquid Clear, Solid), macOS let clicks through the island's glass and only its icons and text caught them, so
   a click beside a tab's icon reached the menu bar below. Now every point of the open island takes the click,
   from the moment it starts opening; around the closed island nothing changes.
+- With another app's menu open (say VS Code's Window menu), moving to the island switched that app to the menu
+  under the island's top bar, which then covered the island and took the click. Opening the island now closes
+  that app's open menu, as Esc would, and while you're on the island any app menu that opens over it closes at
+  once, which also ends that app's menu tracking.
 - `Scripts/setup-signing.sh` works with Homebrew's OpenSSL 4 (it now uses macOS's own `openssl`).
 - Windows › Snap: pointing at a zone on the left or top of a layout lit up — and named — a different zone, while
   a click still snapped to the zone under the pointer. The highlight now always matches the zone you point at,
