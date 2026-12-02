@@ -44,15 +44,25 @@ final class MediaKeyInterceptor {
     
     // MARK: - Event Tap
     
+    /// Hoverbird: start() is called from several places at launch (accessibility changes, the
+    /// setting, the coordinator's first run). Each used to pass the `eventTap == nil` check before
+    /// awaiting the accessibility answer and then create its own tap, so two or three taps ran and
+    /// turning the setting off left the extra ones eating the keys. Main-actor isolation, this flag
+    /// and the second check after the await keep it to one tap.
+    @MainActor private var starting = false
+
+    @MainActor
     func start(promptIfNeeded: Bool = false) async {
-        guard eventTap == nil else { return }
-        
+        guard eventTap == nil, !starting else { return }
+
         // Ensure HUD replacement is enabled
         guard Defaults[.hudReplacement] else {
             stop()
             return
         }
-        
+        starting = true
+        defer { starting = false }
+
         // Check accessibility authorization
         let authorized = await XPCHelperClient.shared.isAccessibilityAuthorized()
         if !authorized {
@@ -63,7 +73,9 @@ final class MediaKeyInterceptor {
                 return
             }
         }
-        
+        // The setting may have been turned off while we waited.
+        guard eventTap == nil, Defaults[.hudReplacement] else { return }
+
         let mask = CGEventMask(1 << kSystemDefinedEventType.rawValue)
         eventTap = CGEvent.tapCreate(
             tap: .cghidEventTap,
@@ -87,9 +99,12 @@ final class MediaKeyInterceptor {
         }
     }
     
+    @MainActor
     func stop() {
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
+            // Disabling alone leaves the tap registered; invalidate removes it.
+            CFMachPortInvalidate(eventTap)
         }
         if let runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)

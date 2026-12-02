@@ -557,6 +557,11 @@ struct HUD: View {
                     }
                     .padding(.top, 6)
                 }
+            } footer: {
+                // Hoverbird: what you get with it off.
+                Text("Off: macOS shows its own HUD. On macOS 26 that's the glass slider right under the notch, or under the Sound icon if Sound is in the menu bar.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             
             Section {
