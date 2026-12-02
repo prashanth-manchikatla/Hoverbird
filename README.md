@@ -11,6 +11,7 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)](#requirements)
 [![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swift/)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/prashanth_manchikatla)
 
 [**Download**](#install) · [Features](docs/features.md) · [Build from source](docs/building.md) · [Privacy](docs/privacy.md) · [Discussions](https://github.com/prashanth-manchikatla/Hoverbird/discussions)
 
@@ -357,6 +358,12 @@ Bug reports, ideas and pull requests are all welcome. Start with **[CONTRIBUTING
 it covers the build, the project layout and the few principles that keep Hoverbird fast. Please follow
 the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues privately as described in
 [SECURITY.md](SECURITY.md).
+
+## Support Hoverbird
+
+Hoverbird is free, and it stays free. If it has become part of your day and you'd like to say thanks, you can
+**[buy me a coffee](https://buymeacoffee.com/prashanth_manchikatla)** ☕ — it helps me keep building it.
+Starring the repo, telling a friend and reporting bugs help just as much.
 
 ## Credits
 
