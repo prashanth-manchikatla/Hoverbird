@@ -55,6 +55,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Clear glass by default:** a new install's island is Liquid Clear at 30% — what's behind the open island
+  stays visible under a light tint, with the glass's edge, a little gloss, a soft fade under the notch and a text
+  shadow that keeps labels readable. The closed pill stays solid black. Looks you've already applied stay as they
+  are; **Default** in *Settings › Island › Glass* now brings back this look.
 - The coffee (Awake) button shows its keyboard shortcut — **⌃⌥A** unless you changed it in *Settings › Awake* —
   on its name tag, its tooltip and its menu.
 - Tests: a regression suite for features that work today — moving a title into the Theater at the same second

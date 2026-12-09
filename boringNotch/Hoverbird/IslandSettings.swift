@@ -99,9 +99,10 @@ enum RecordingQuality: String, CaseIterable, Identifiable, Defaults.Serializable
 
 extension Defaults.Keys {
     // MARK: Island appearance
-    static let islandGlassStyle = Key<IslandGlassStyle>("islandGlassStyle", default: .blackGlass)
-    /// Black tint over the blurred backdrop while the island is expanded (0 = clear glass, 1 = solid black).
-    static let islandExpandedOpacity = Key<Double>("islandExpandedOpacity", default: 0.74)
+    static let islandGlassStyle = Key<IslandGlassStyle>("islandGlassStyle", default: .liquidGlassClear)
+    /// Black tint over the backdrop while the island is expanded (0 = clear glass, 1 = solid black).
+    /// The default is Liquid Clear at 30%: you see what's behind the open island.
+    static let islandExpandedOpacity = Key<Double>("islandExpandedOpacity", default: 0.30)
     /// Black tint of the compact pill. 1.0 blends perfectly with the camera housing.
     static let islandCompactOpacity = Key<Double>("islandCompactOpacity", default: 1.0)
     static let islandBlurStrength = Key<IslandBlurStrength>("islandBlurStrength", default: .strong)
@@ -111,15 +112,15 @@ extension Defaults.Keys {
     static let islandTint = Key<String>("islandTint", default: IslandTint.black)
     static let islandGlassRim = Key<Bool>("islandGlassRim", default: true)
     /// Brightest white of the glass rim (its bottom edge); the sides get about 45% of it.
-    static let islandGlassRimStrength = Key<Double>("islandGlassRimStrength", default: 0.22)
+    static let islandGlassRimStrength = Key<Double>("islandGlassRimStrength", default: 0.36)
     /// A soft white reflection across the open glass (0 = none).
-    static let islandGlassGloss = Key<Double>("islandGlassGloss", default: 0)
+    static let islandGlassGloss = Key<Double>("islandGlassGloss", default: 0.12)
     /// How the open glass meets the camera notch.
-    static let islandNotchBlend = Key<IslandNotchBlend>("islandNotchBlend", default: .none)
+    static let islandNotchBlend = Key<IslandNotchBlend>("islandNotchBlend", default: .fade)
     /// A faint dark halo behind the open island's labels and icons, for bright windows behind the glass (0 = off).
-    static let islandTextShadow = Key<Double>("islandTextShadow", default: 0)
+    static let islandTextShadow = Key<Double>("islandTextShadow", default: 0.45)
     /// Darkness of the open island's drop shadow while Shadow is on.
-    static let islandShadowOpacity = Key<Double>("islandShadowOpacity", default: 0.7)
+    static let islandShadowOpacity = Key<Double>("islandShadowOpacity", default: 0.45)
     static let islandMotionStyle = Key<IslandMotionStyle>("islandMotionStyle", default: .wings)
 
     // MARK: Island behaviour

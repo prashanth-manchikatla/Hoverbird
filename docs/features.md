@@ -29,8 +29,9 @@ tuned or switched off.
   tint), opacity from clear to solid, frost, tint (black, graphite, midnight or any colour), edge highlight,
   gloss, a soft fade or a black header under the notch, text shadow and shadow. A live preview, pinned at the top
   of the page while you scroll, shows it over a web page, code or wallpaper; **Apply** puts it on the island and
-  opens the island for a moment so you can see it, and **Default** brings back Hoverbird's own look. The compact
-  pill stays solid black by default so it melts into the camera housing.
+  opens the island for a moment so you can see it, and **Default** brings back Hoverbird's own look: Liquid
+  Clear at 30%, so you see what's behind the open island. The compact pill stays solid black by default so it
+  melts into the camera housing.
 
   <img src="assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview over a web page, code or wallpaper, the Apply bar and eight looks to start from" width="62%">
 

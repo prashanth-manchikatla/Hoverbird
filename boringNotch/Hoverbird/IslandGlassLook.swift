@@ -148,7 +148,7 @@ struct IslandGlassLook: Equatable {
     /// windows, so Liquid Clear is drawn as tint, edge and gloss instead.)
     static let clearGlassShade = 0.12
 
-    /// Hoverbird's look out of the box (the Black glass preset), built from the settings' defaults.
+    /// Hoverbird's look out of the box (the Liquid Clear preset: see-through glass), built from the settings' defaults.
     /// Settings' Default button brings it back.
     static var appDefault: IslandGlassLook {
         let k = Defaults.Keys.self
@@ -213,7 +213,7 @@ struct IslandGlassPreset: Identifiable {
         IslandGlassPreset(name: "Solid black", note: "Hides what's behind", look: IslandGlassLook(
             type: .solid, opacity: 1, frost: 1, tint: IslandTint.black, rim: 0, gloss: 0, shadow: 0.7,
             notch: .band, textShadow: 0, compact: 1)),
-        IslandGlassPreset(name: "Black glass", note: "Hoverbird's default", look: IslandGlassLook(
+        IslandGlassPreset(name: "Black glass", note: "Dark, blurred glass", look: IslandGlassLook(
             type: .frosted, opacity: 0.74, frost: 1, tint: IslandTint.black, rim: 0.22, gloss: 0, shadow: 0.7,
             notch: .none, textShadow: 0, compact: 1)),
         IslandGlassPreset(name: "Smoked", note: "Soft blur, half tint", look: IslandGlassLook(
@@ -228,8 +228,8 @@ struct IslandGlassPreset: Identifiable {
         IslandGlassPreset(name: "Liquid Glass", note: "macOS 26 system glass", look: IslandGlassLook(
             type: .liquid, opacity: 0.30, frost: 1, tint: IslandTint.black, rim: 0.30, gloss: 0.10, shadow: 0.5,
             notch: .fade, textShadow: 0.25, compact: 1)),
-        IslandGlassPreset(name: "Liquid Clear", note: "Most see-through", look: IslandGlassLook(
-            type: .liquidClear, opacity: 0.22, frost: 1, tint: IslandTint.black, rim: 0.36, gloss: 0.12, shadow: 0.45,
+        IslandGlassPreset(name: "Liquid Clear", note: "Hoverbird's default", look: IslandGlassLook(
+            type: .liquidClear, opacity: 0.30, frost: 1, tint: IslandTint.black, rim: 0.36, gloss: 0.12, shadow: 0.45,
             notch: .fade, textShadow: 0.45, compact: 1)),
         IslandGlassPreset(name: "Midnight", note: "Hoverbird blue-black", look: IslandGlassLook(
             type: .frosted, opacity: 0.58, frost: 1, tint: IslandTint.midnight, rim: 0.30, gloss: 0.08, shadow: 0.6,

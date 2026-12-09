@@ -64,7 +64,7 @@ let islandGlassLookTests = TestSuite("IslandGlassLook", [
             expectNotNil(IslandTint.normalized(l.tint), "\(preset.name) tint")
         }
     },
-    test("the Black glass preset is exactly the app's default look") {
+    test("the Liquid Clear preset is exactly the app's default look") {
         let k = Defaults.Keys.self
         let defaults = IslandGlassLook(
             type: IslandGlassType(style: k.islandGlassStyle.defaultValue, blur: k.islandBlurStrength.defaultValue),
@@ -77,17 +77,23 @@ let islandGlassLookTests = TestSuite("IslandGlassLook", [
             notch: k.islandNotchBlend.defaultValue,
             textShadow: k.islandTextShadow.defaultValue,
             compact: k.islandCompactOpacity.defaultValue)
-        let preset = IslandGlassPreset.all.first { $0.name == "Black glass" }
+        let preset = IslandGlassPreset.all.first { $0.name == "Liquid Clear" }
         expectNotNil(preset)
-        expect(preset?.look.matches(defaults) == true, "defaults should look like Black glass")
+        expect(preset?.look.matches(defaults) == true, "defaults should look like Liquid Clear")
         // Settings' Default button fills in exactly this look.
         expect(IslandGlassLook.appDefault.matches(defaults), "Default should be the app's default look")
         expectEqual(IslandGlassLook.appDefault, defaults)
     },
-    test("Default stores the default style and blur, so the island goes back to Black glass") {
-        let stored = IslandGlassLook.appDefault.type.stored(keepingBlur: .off)
-        expectEqual(stored.style, Defaults.Keys.islandGlassStyle.defaultValue)
-        expectEqual(stored.blur, Defaults.Keys.islandBlurStrength.defaultValue)
+    test("Default stores the default style, so the island goes back to Liquid Clear") {
+        for blur in IslandBlurStrength.allCases {
+            let stored = IslandGlassLook.appDefault.type.stored(keepingBlur: blur)
+            expectEqual(stored.style, Defaults.Keys.islandGlassStyle.defaultValue)
+            // Liquid Clear doesn't use the blur setting, so whatever blur is kept reads back as Liquid Clear.
+            expectEqual(IslandGlassType(style: stored.style, blur: stored.blur), .liquidClear, "kept blur \(blur)")
+        }
+        expectEqual(IslandGlassType(style: Defaults.Keys.islandGlassStyle.defaultValue,
+                                    blur: Defaults.Keys.islandBlurStrength.defaultValue), .liquidClear)
+        expectClose(IslandGlassLook.appDefault.opacity, 0.30, "you see through the open island")
         expect(IslandGlassLook.appDefault.rim > 0.004, "the default keeps its edge highlight on")
         expect(IslandGlassLook.appDefault.shadow > 0.004, "the default keeps its shadow on")
     },
