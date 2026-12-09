@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **"Watch in the Theater?":** when a film, an episode or a documentary starts playing on a streaming service —
+  in its app (Prime Video), a web app (Netflix) or a browser tab (JioHotstar in Safari) — the island offers,
+  once, to move it into the full-screen Theater. **Watch in Theater** opens the same title there at the same
+  second and carries on playing, and pauses it where you were watching so only one plays; **Not now** leaves
+  that service alone for an hour. It waits a few seconds of steady playback, shows even while the video is full
+  screen, and stays put while the pointer is on it (the island doesn't open under it). Never for trailers,
+  previews or ads, YouTube, Apple TV+ or course videos. *Settings › Cinema* can turn it off.
 - **Glass you can see through:** *Settings › Island › Glass* has eight looks to start from (Solid black, Black
   glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight) and every part of the glass:
   type (including macOS 26's Liquid Glass, and Liquid Clear, which keeps what's behind sharp under a light tint),
@@ -48,6 +55,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The coffee (Awake) button shows its keyboard shortcut — **⌃⌥A** unless you changed it in *Settings › Awake* —
+  on its name tag, its tooltip and its menu.
+- Tests: a regression suite for features that work today — moving a title into the Theater at the same second
+  (Prime Video, Netflix, JioHotstar), Netflix's player, picture modes, the live mirror's frozen-picture check,
+  timers, Awake and ⌃⌥A, batteries, connection speeds and order tracking — plus the Theater offer and posters.
+
 - **Windows now lives inside the island:** Snap (12 layouts), Arrange and Apps open in the island instead of a
   separate panel. Only **Expand** opens the larger panel, on the same tab.
 - **New app icon — Midnight Glass:** a glass hummingbird hovering at the island, glowing on deep midnight blue,
@@ -61,6 +74,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Prime Video in the Theater showed the website's logo (or the plain "Prime Video" tile) on the island, not the
+  film's poster: the website gives Now Playing only its 152–196 px home-screen icon, which Hoverbird took for a
+  picture of the film. A website's icon (up to 256 px square) is no longer taken for one, and a title moved into
+  the Theater keeps the poster and name the island showed for it (the Prime Video app's), for as long as the
+  Theater shows that title.
+- Streaming services in a browser or web app other than Netflix (Prime Video's website, and others whose title
+  page names its poster) showed no poster on the island: Hoverbird now reads the page's poster, once per title,
+  from the public page you're on (no cookies). Pages that build everything with scripts (JioHotstar) name none
+  there; their poster shows once the title has played in the Theater, which reads the live page.
+- A film's or song's picture could turn into the app's icon: when an update from macOS's Now Playing left the
+  picture out — meaning it hadn't changed — Hoverbird read it as "no picture". It now keeps the picture until
+  macOS says it's gone. Now Playing updates that arrived in pieces could also be lost when a piece ended in the
+  middle of a letter such as "é".
+- Moving a title from a browser or web app into the Theater sometimes opened the service's home page instead of
+  the title, when that window hadn't been read through Accessibility yet; Hoverbird now asks once more first.
+- YouTube's live picture on the island went black as soon as you switched to another window. Safari 27.2
+  (installed Dec 7; Safari web apps such as YouTube use it too) stops drawing a video whose window isn't in front,
+  and the island kept showing that last, dark frame. When the picture stops moving while the video plays, the
+  island now shows the video's thumbnail, and it goes live again the moment the picture moves (back in front, or
+  in Picture in Picture, which keeps drawing).
 - Clicking the open island's top bar could open the menu of the app behind it instead — e.g. VS Code's Help menu,
   which sits under the Home tab, drawn over the island. With the Wings animation and a glass drawn without blur
   (Liquid Clear, Solid), macOS let clicks through the island's glass and only its icons and text caught them, so

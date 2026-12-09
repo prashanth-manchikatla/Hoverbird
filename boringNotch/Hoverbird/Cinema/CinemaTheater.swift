@@ -186,6 +186,9 @@ final class CinemaTheater: NSObject, ObservableObject {
         // Where you are, so the Theater carries on from the same second (0 = unknown).
         let position = music.songDuration > 0 ? music.estimatedPlaybackPosition() : 0
         let wasPlaying = music.isPlaying
+        // What the island shows for it now — the Theater's page keeps that picture and name.
+        let shownTitle = music.songTitle
+        let shownArtwork = music.currentArtworkData
         let fallback = Self.appTitleURL(bundleID: id, contentID: music.contentID, position: position)
             ?? OTTDetector.homeURL(forPlatformNamed: LiveVideoManager.shared.ottPlatform?.name)
         // Netflix: the title Hoverbird already follows (its id + your second) — no need to read the
@@ -197,14 +200,22 @@ final class CinemaTheater: NSObject, ObservableObject {
         // of them runs at a time. (Resumed when you close the mini player.)
         if !id.isEmpty { music.pause() }
         Task.detached(priority: .userInitiated) {
-            // Browsers and web apps show the page's address through Accessibility.
-            let page = pid.flatMap { CinemaPicture.webAreaURL(pid: $0, preferring: domains) }.map(Self.withoutSignInMark)
+            // Browsers and web apps show the page's address through Accessibility. A web view that
+            // nothing has read through Accessibility yet may build that tree only on the first read:
+            // ask once more before falling back to the service's home page.
+            var address = pid.flatMap { CinemaPicture.webAreaURL(pid: $0, preferring: domains) }
+            if address == nil, known == nil, let pid {
+                try? await Task.sleep(for: .milliseconds(400))
+                address = CinemaPicture.webAreaURL(pid: pid, preferring: domains)
+            }
+            let page = address.map(Self.withoutSignInMark)
             let url = known ?? page.map { Self.startingAt($0, seconds: position) } ?? fallback
             await MainActor.run {
                 guard let url else {
                     CinemaPicture.shared.theaterFailed("Couldn't find the page to open in the Theater")
                     return
                 }
+                CinemaNowPlaying.shared.handOff(to: url, title: shownTitle, artwork: shownArtwork)
                 let theater = CinemaTheater.shared
                 theater.resumeOnLoad = wasPlaying
                 theater.resumeUntil = Date().addingTimeInterval(60)

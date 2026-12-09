@@ -432,7 +432,12 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             newPlaybackState.artwork = Data(
                 base64Encoded: artworkDataString.trimmingCharacters(in: .whitespacesAndNewlines)
             )
-        } else if !diff {
+        } else if diff && !update.artworkRemoved {
+            // Hoverbird: an update leaves out what didn't change (a removed picture comes as
+            // null) — the picture stays. Dropping it made later updates fall back to the app's
+            // icon, so a film's poster turned into the service's plain tile.
+            newPlaybackState.artwork = self.playbackState.artwork
+        } else {
             newPlaybackState.artwork = nil
         }
 
@@ -487,9 +492,32 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     
 }
 
-struct NowPlayingUpdate: Codable {
+struct NowPlayingUpdate: Decodable {
     let payload: NowPlayingPayload
     let diff: Bool?
+    /// Hoverbird: the adapter's updates (`diff`) leave out what didn't change and send `null` for
+    /// what's gone — both decode to nil above, so the picture's own case is told apart here.
+    let artworkRemoved: Bool
+
+    private enum CodingKeys: String, CodingKey { case payload, diff }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        payload = try container.decode(NowPlayingPayload.self, forKey: .payload)
+        diff = try container.decodeIfPresent(Bool.self, forKey: .diff)
+        artworkRemoved = (try? container.decode(NowPlayingArtworkPresence.self, forKey: .payload))?.removed ?? false
+    }
+}
+
+/// Whether an update's payload says the picture is gone (`"artworkData": null`).
+struct NowPlayingArtworkPresence: Decodable {
+    let removed: Bool
+    private enum CodingKeys: String, CodingKey { case artworkData }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        removed = container.contains(.artworkData) ? try container.decodeNil(forKey: .artworkData) : false
+    }
 }
 
 struct NowPlayingPayload: Codable {
@@ -514,7 +542,9 @@ struct NowPlayingPayload: Codable {
 actor JSONLinesPipeHandler {
     private let pipe: Pipe
     private let fileHandle: FileHandle
-    private var buffer = ""
+    /// Bytes, not text: a picture's line arrives in several pieces, and a piece can end in the
+    /// middle of a letter like "é" — decoding each piece on its own lost the whole update.
+    private var buffer = Data()
     
     init() {
         self.pipe = Pipe()
@@ -540,25 +570,18 @@ actor JSONLinesPipeHandler {
             let data = try await readData()
             guard !data.isEmpty else { break }
             
-            if let chunk = String(data: data, encoding: .utf8) {
-                buffer.append(chunk)
-                
-                while let range = buffer.range(of: "\n") {
-                    let line = String(buffer[..<range.lowerBound])
-                    buffer = String(buffer[range.upperBound...])
-                    
-                    if !line.isEmpty {
-                        await processJSONLine(line, as: type, onLine: onLine)
-                    }
+            buffer.append(data)
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let line = buffer.subdata(in: buffer.startIndex..<newline)
+                buffer = buffer.subdata(in: buffer.index(after: newline)..<buffer.endIndex)
+                if !line.isEmpty {
+                    await processJSONLine(line, as: type, onLine: onLine)
                 }
             }
         }
     }
     
-    private func processJSONLine<T: Decodable>(_ line: String, as type: T.Type, onLine: @escaping (T) async -> Void) async {
-        guard let data = line.data(using: .utf8) else {
-            return
-        }
+    private func processJSONLine<T: Decodable>(_ data: Data, as type: T.Type, onLine: @escaping (T) async -> Void) async {
         do {
             let decodedObject = try JSONDecoder().decode(T.self, from: data)
             await onLine(decodedObject)

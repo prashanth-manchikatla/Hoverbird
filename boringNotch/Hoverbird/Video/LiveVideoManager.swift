@@ -55,6 +55,18 @@ final class LiveVideoManager: NSObject, ObservableObject {
     @Published private(set) var aspect: CGFloat = 16.0 / 9.0
     /// Short explanation shown over the artwork when video can't be shown.
     @Published private(set) var hint: String?
+    /// The captured picture stopped moving: the app stopped drawing its video. Safari (27.2 and
+    /// later, Safari web apps too) stops painting a video whose window isn't in front — the mirror
+    /// then showed a frozen, dark frame. The island shows the artwork until the picture moves again.
+    @Published private(set) var pictureStill = false
+    /// What the island draws in the artwork space: the live picture, unless it froze while the
+    /// video plays (a paused video's still frame stays).
+    var showsLivePicture: Bool { hasVideo && !(pictureStill && MusicManager.shared.isPlaying) }
+
+    fileprivate func setPictureStill(_ still: Bool) {
+        guard pictureStill != still else { return }
+        withAnimation(.easeInOut(duration: 0.3)) { pictureStill = still }
+    }
     /// Title of the window the video is captured from (e.g. "… - YouTube").
     private(set) var sourceWindowTitle: String?
     /// A DRM streaming service (Netflix, Prime Video…) is playing: no mirror, show its info instead.
@@ -219,6 +231,7 @@ final class LiveVideoManager: NSObject, ObservableObject {
         session?.stop()
         session = nil
         hasVideo = false
+        pictureStill = false
         sessionKey = key
         let newSession = LiveVideoSession(manager: self)
         session = newSession
@@ -241,6 +254,7 @@ final class LiveVideoManager: NSObject, ObservableObject {
         session = nil
         sessionKey = nil
         lastSurface = nil
+        pictureStill = false
         if hasVideo { withAnimation(.easeInOut(duration: 0.3)) { hasVideo = false } }
         for view in attachedViews.allObjects { view.clear() }
     }
@@ -398,6 +412,13 @@ final class LiveVideoSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private var blackSince: Date?
     private var lastBlackCheck: Date = .distantPast
     private var reportedProtected = false
+
+    // Frozen-picture detection (queue-confined): the app stopped drawing its video.
+    private var stillSamples: [UInt8] = []
+    private var stillSince: Date?
+    private var lastStillCheck: Date = .distantPast
+    private var lastPlayFrameAt = Date()
+    private var reportedStill = false
 
     // Motion analysis state (queue-confined)
     private var prevLuma: [UInt8] = []
@@ -904,6 +925,11 @@ final class LiveVideoSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             droppedFrames += 1
             // "Suspended"/"blank": the window isn't drawing at all (hidden, minimized, the
             // full-screen copy left behind…). "Idle" only means nothing changed on screen.
+            if status == .idle, !reportedStill, Date().timeIntervalSince(lastPlayFrameAt) >= Self.stillAfter,
+               lock.withLock({ stream === _playStream }) {
+                // Nothing on screen changed for a while — the same as a frozen picture.
+                reportStill(true)
+            }
             if status == .suspended || status == .blank || status == .idle {
                 let notDrawing = status != .idle
                 lock.withLock {
@@ -932,7 +958,9 @@ final class LiveVideoSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         if isPlay {
             guard let surface = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
             deliveredFrames += 1
+            lastPlayFrameAt = Date()
             checkProtected(pixelBuffer)
+            checkStill(pixelBuffer)
             if rememberedGeneration != generation {
                 // This window really shows the video: start with it next time.
                 rememberedGeneration = generation
@@ -948,6 +976,13 @@ final class LiveVideoSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             }
             if debug && (deliveredFrames == 1 || deliveredFrames == 300) {
                 IslandDebugLog.write("livevideo-debug.txt", "play frames delivered: \(deliveredFrames) (\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)))")
+            }
+            if debug, deliveredFrames % 90 == 0, let id = window?.windowID {
+                // What the picture looks like, and whether its window is in view (debug log only).
+                let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first
+                let onScreen = (info?[kCGWindowIsOnscreen as String] as? Bool) ?? false
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+                IslandDebugLog.write("livevideo-debug.txt", "frame #\(deliveredFrames) brightness=\(Self.meanLuma(pixelBuffer)) window onScreen=\(onScreen) front=\(front)")
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.stopped else { return }
@@ -973,6 +1008,94 @@ final class LiveVideoSession: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         guard let current else { return }
         if debug { IslandDebugLog.write("livevideo-debug.txt", "capture stopped: \(error.localizedDescription)") }
         queue.async { [weak self] in self?.windowIsDead(generation: current, reason: "stopped (\(error.localizedDescription))") }
+    }
+
+    /// A picture that hasn't changed for this long while the video plays is frozen.
+    static let stillAfter: TimeInterval = 1.5
+
+    /// Queue: has the picture stopped moving? Compares a 15 × 9 grid of brightness four times a
+    /// second (a few pixels' worth of change — a progress bar, the cursor — still counts as still).
+    private func checkStill(_ pb: CVPixelBuffer) {
+        let now = Date()
+        guard now.timeIntervalSince(lastStillCheck) >= 0.25 else { return }
+        lastStillCheck = now
+        let samples = Self.lumaGrid(pb)
+        guard !samples.isEmpty else { return }
+        defer { stillSamples = samples }
+        guard Self.isSamePicture(stillSamples, samples) else {
+            stillSince = nil
+            if reportedStill { reportStill(false) }
+            return
+        }
+        if stillSince == nil { stillSince = now }
+        if !reportedStill, let since = stillSince, now.timeIntervalSince(since) >= Self.stillAfter { reportStill(true) }
+    }
+
+    private func reportStill(_ still: Bool) {
+        reportedStill = still
+        if !still { stillSince = nil }
+        if debug { IslandDebugLog.write("livevideo-debug.txt", still ? "picture froze — showing the artwork until it moves" : "picture moving again — live") }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.manager?.setPictureStill(still) }
+        }
+    }
+
+    /// Two brightness grids show the same picture: on average less than one step apart.
+    nonisolated static func isSamePicture(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard !a.isEmpty, a.count == b.count else { return false }
+        var total = 0
+        for i in a.indices { total += abs(Int(a[i]) - Int(b[i])) }
+        return Double(total) / Double(a.count) < 1.0
+    }
+
+    /// Rec. 601 brightness of one pixel (0–255).
+    nonisolated static func luma(red: UInt8, green: UInt8, blue: UInt8) -> Int {
+        let r = Int(red) * 299
+        let g = Int(green) * 587
+        let b = Int(blue) * 114
+        return (r + g + b) / 1000
+    }
+
+    /// Brightness (0–255) of a 15 × 9 grid of the picture.
+    static func lumaGrid(_ pb: CVPixelBuffer) -> [UInt8] {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return [] }
+        let width = CVPixelBufferGetWidth(pb), height = CVPixelBufferGetHeight(pb)
+        let rowBytes = CVPixelBufferGetBytesPerRow(pb)
+        guard width > 16, height > 16 else { return [] }
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+        var out: [UInt8] = []
+        out.reserveCapacity(135)
+        for gy in 1...9 {
+            let row = ptr + (height * gy / 10) * rowBytes
+            for gx in 1...15 {
+                let p = row + (width * gx / 16) * 4
+                out.append(UInt8(Self.luma(red: p[2], green: p[1], blue: p[0])))
+            }
+        }
+        return out
+    }
+
+    /// Average brightness (0–255) of a 15 × 9 grid of the picture.
+    static func meanLuma(_ pb: CVPixelBuffer) -> Int {
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return -1 }
+        let width = CVPixelBufferGetWidth(pb), height = CVPixelBufferGetHeight(pb)
+        let rowBytes = CVPixelBufferGetBytesPerRow(pb)
+        guard width > 16, height > 16 else { return -1 }
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+        var sum = 0, count = 0
+        for gy in 1...9 {
+            let row = ptr + (height * gy / 10) * rowBytes
+            for gx in 1...15 {
+                let p = row + (width * gx / 16) * 4
+                sum += Self.luma(red: p[2], green: p[1], blue: p[0])
+                count += 1
+            }
+        }
+        return count > 0 ? sum / count : -1
     }
 
     // MARK: DRM (solid black) detection

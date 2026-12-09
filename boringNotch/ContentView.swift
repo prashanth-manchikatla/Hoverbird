@@ -82,6 +82,7 @@ struct ContentView: View {
         case .recording?, .recordingCountdown?: return .capture
         case .timer?, .timerRinging?, .stopwatch?: return .timers
         case .order?, .iPhoneActivity?, .banner?: return .notifications
+        case .theaterSuggestion?: return .home
         case .calendarSoon?: return .calendar
         case .monitor?: return .monitor
         case .aiAttention?, .aiWorking?, .aiUsage?: return .ai
@@ -729,6 +730,7 @@ struct ContentView: View {
         switch activity {
         case .pill(let pill): return "pill-\(pill.id)"
         case .banner(let banner): return "banner-\(banner.id)"
+        case .theaterSuggestion(let offer): return "theater-\(offer.id)"
         case .order(let id): return "order-\(id)"
         case .iPhoneActivity(let id): return "la-\(id)"
         case .calendarSoon(let id): return "cal-\(id)"
@@ -799,7 +801,9 @@ struct ContentView: View {
             
             guard vm.notchState == .closed,
                   !coordinator.sneakPeek.show,
-                  Defaults[.openNotchOnHover] else { return }
+                  Defaults[.openNotchOnHover],
+                  // Hoverbird: an offer with its own buttons (the Theater's) stays put under the pointer.
+                  !(hub.primary?.keepsIslandClosedOnHover ?? false) else { return }
             
             hoverTask = Task {
                 try? await Task.sleep(for: .seconds(Defaults[.minimumHoverDuration]))

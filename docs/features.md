@@ -66,6 +66,9 @@ focus → iPhone orders → iPhone Live Activities → next meeting → stopwatc
 - **Live video:** while a video plays, the artwork becomes the video itself. The player is found through
   Accessibility, with motion detection as a fallback. Streaming services that use DRM (Netflix, Prime
   Video, Apple TV, Disney+ and others) and learning platforms show the artwork and episode details instead.
+  Safari (27.2 and later, Safari web apps such as YouTube too) stops drawing a video whose window isn't in
+  front, so while you're in another window the island shows the video's thumbnail and goes live again as
+  soon as the picture moves; Picture in Picture keeps drawing, and the island mirrors it live.
 - **Not Playing:** when nothing plays, Home shows a clean card (with Resume when a paused player remains).
 - YouTube controls work in the background and from other desktops.
 
@@ -82,7 +85,9 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
 - **What's playing:** the movie or episode's real title, its key art and the time. Netflix tells macOS only
   "Netflix", its icon and no time, so Hoverbird reads the player itself: its controls through Accessibility
   in the Netflix web app or a browser (whenever they're on screen — the time keeps counting from there),
-  the page directly in the Theater, and the title's public page on netflix.com for the picture.
+  the page directly in the Theater, and the title's public page on netflix.com for the picture. Other services
+  in a browser or web app: the poster named on the title's public page (once per title, no cookies); a site's
+  own logo is never shown as the picture.
 - **Theater, the whole screen (1.54:1):** macOS keeps every full-screen app below the notch, in a 16:10
   area. "Full 1.54:1" moves what's playing into Hoverbird's own window over the whole display, beside
   the notch too, the way VLC's full screen works: the same title, at the same second, still playing.
@@ -93,6 +98,12 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   even when another app has the keyboard), the Exit and Minimize buttons in the top-left corner (they fade
   away while you watch and come back when you move the pointer, use the trackpad or press a key), or the
   island; A changes the picture, and a note under the notch says what it trims.
+- **"Watch in the Theater?":** when a film or an episode starts on a streaming service (its app, a web app
+  or a browser tab), the island offers once to move it into the Theater — one click and it carries on there at
+  the same second, paused where you were watching. It shows over full-screen video too and stays while the
+  pointer is on it; Not now leaves that service alone for an hour. Not for trailers, YouTube, Apple TV+ or
+  courses; Settings › Cinema can turn it off. The island keeps the poster it showed — the Prime Video app's
+  poster stays in the Theater, where the website offers only its logo.
 - **Picture-in-picture (the mini player):** leave the full-screen Theater (Esc or the Minimize button), or just
   switch to another app or swipe to another Space, and the film keeps playing in a small window that floats over
   everything and stays fixed to the screen while Spaces slide past, like the iPhone's. Drag it
@@ -252,7 +263,8 @@ component, disk and network graphs and a process table.
 ## Awake
 
 Keep the Mac awake for a while, until a time, or indefinitely — optionally with the display on, or with
-the lid closed (asks for your administrator password and restores itself automatically).
+the lid closed (asks for your administrator password and restores itself automatically). **⌃⌥A** turns it
+on or off from anywhere (change it in Settings › Awake); the coffee button's name tag and menu show it.
 
 ## Calendar & weather
 

@@ -8,6 +8,7 @@
 //
 
 import Defaults
+import KeyboardShortcuts
 import SwiftUI
 
 // MARK: - Closure-backed NSMenu items
@@ -35,7 +36,8 @@ enum IslandMenus {
         let awake = AwakeManager.shared
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let header = NSMenuItem(title: awake.isActive ? "Awake · \(awake.remainingText)" : "Keep Awake", action: nil, keyEquivalent: "")
+        let keys = AwakeManager.shortcutText.map { " · \($0)" } ?? ""
+        let header = NSMenuItem(title: (awake.isActive ? "Awake · \(awake.remainingText)" : "Keep Awake") + keys, action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(ClosureMenuItem("Indefinitely", symbol: "infinity", checked: awake.isActive && awake.endDate == nil) {
@@ -236,10 +238,13 @@ struct AwakeHeaderButton: View {
     @ObservedObject private var awake = AwakeManager.shared
 
     var body: some View {
+        // The keyboard shortcut (⌃⌥A unless you changed it in Settings › Awake) — on the name tag too.
+        let keys = AwakeManager.shortcutText
         HeaderCircleButton(
-            title: "Coffee",
-            help: awake.isActive ? "Keeping your Mac awake (\(awake.remainingText)) — click to stop, hold for options"
-                                 : "Keep Mac awake — click to start, hold for timed options",
+            title: "Coffee" + (keys.map { " \($0)" } ?? ""),
+            help: (awake.isActive ? "Keeping your Mac awake (\(awake.remainingText)) — click to stop, hold for options"
+                                  : "Keep Mac awake — click to start, hold for timed options")
+                + (keys.map { " · \($0) turns it on or off from anywhere" } ?? ""),
             tap: { awake.toggle() },
             menu: { IslandMenus.awakeMenu() }
         ) {
@@ -294,5 +299,12 @@ struct CameraHeaderButton: View {
                 .foregroundStyle(vm.isCameraExpanded ? .green : .white)
                 .imageScale(.medium)
         }
+    }
+}
+
+extension AwakeManager {
+    /// The shortcut that turns Awake on or off from anywhere ("⌃⌥A"), as set in Settings › Awake.
+    static var shortcutText: String? {
+        KeyboardShortcuts.getShortcut(for: .toggleAwake).map { "\($0)" }
     }
 }

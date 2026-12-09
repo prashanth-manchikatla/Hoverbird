@@ -15,6 +15,15 @@
 //   • The picture: the title's public page on netflix.com names its key art. Only that page's
 //     first few KB are read — without cookies, so nothing about you is sent — and the image is
 //     downloaded once and kept small.
+//   • Moving a title into the Theater: the poster and name the island showed go with it, for as
+//     long as the Theater shows that title — Prime Video's website gives no poster of its own
+//     (its app does), so the island showed only the service's tile there.
+//   • Other services in a browser or web app (Prime Video's website, Disney+…): the title's page
+//     names its poster (og:image). The page you're on is read through Accessibility, its first
+//     ~96 KB fetched without cookies (nothing about you is sent), and the picture downloaded once.
+//     Pages that build everything with scripts (JioHotstar) name nothing there — their poster shows
+//     once the title has played in the Theater, which reads the live page.
+//   • A website's own logo (its icon, up to 256 px square) is never taken for the show's picture.
 //
 //  It only fills gaps: whatever the service tells macOS itself is kept.
 //
@@ -61,11 +70,33 @@ final class CinemaNowPlaying {
     private var iconCheck: (count: Int, isIcon: Bool)?
     private var cancellables = Set<AnyCancellable>()
 
+    /// A title that moved into the Theater, with what the island showed for it (kept in `pictures`).
+    struct Handoff: Equatable {
+        /// The title, from the address the Theater opened (see `titleKey`).
+        var key: String
+        /// The address the site settled on for it, when it rewrote the one the Theater opened.
+        var pageKey: String?
+        var platform: String
+        var opened: Date
+    }
+    private(set) var handoff: Handoff?
+    /// The page (source + title) a browser / web app's picture was last looked up for.
+    private var lookedUp: String?
+    private var lookupTask: Task<Void, Never>?
+    /// A page's poster as the Theater found it on the live page, by the page's title key — so the
+    /// same title in a browser shows it too (JioHotstar's public page names none).
+    private var posterForPage: [String: String] = [:]
+    /// How long after opening a page of the same service still counts as the handed-over title
+    /// (sites redirect after loading or signing in).
+    nonisolated static let handoffSettle: TimeInterval = 90
+
     private init() {
         let music = MusicManager.shared
         let sources: [AnyPublisher<Void, Never>] = [
             music.$bundleIdentifier.map { _ in () }.eraseToAnyPublisher(),
             music.$isPlaying.map { _ in () }.eraseToAnyPublisher(),
+            // A new title in the same tab (the next episode): look its picture up.
+            music.$songTitle.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             LiveVideoManager.shared.$ottPlatform.map { _ in () }.eraseToAnyPublisher(),
             CinemaTheater.shared.$isOpen.map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.cinemaModeEnabled).map { _ in () }.eraseToAnyPublisher(),
@@ -100,8 +131,10 @@ final class CinemaNowPlaying {
         if generic || raw.artist.isEmpty {
             state.artist = page.subtitle ?? (generic ? "" : raw.artist)
         }
-        // The site icon isn't a picture of the show: use the key art, or the platform tile.
-        if let art = picture?.artwork, raw.artwork == nil || isSiteIcon(raw.artwork) {
+        // The site icon isn't a picture of the show: use the key art, or the platform tile. A poster
+        // handed over with the title (from its app) always wins — the website's own is its logo.
+        let handedOver = page.artworkKey?.hasPrefix("handoff:") == true
+        if let art = picture?.artwork, handedOver || raw.artwork == nil || isSiteIcon(raw.artwork) {
             state.artwork = art
         } else if isSiteIcon(raw.artwork) {
             state.artwork = nil
@@ -184,6 +217,73 @@ final class CinemaNowPlaying {
         } else {
             stopReader()
         }
+        // Other services in a browser or web app: the title page's poster.
+        let platform = LiveVideoManager.shared.ottPlatform
+        if let platform, !netflixWeb, !id.isEmpty, id != own, music.hasActiveMedia, Defaults[.cinemaModeEnabled],
+           OTTDetector.isBrowser(id) || id.hasPrefix("com.apple.Safari.WebApp"), AXIsProcessTrusted() {
+            lookUpPagePicture(source: id, platform: platform.name, title: music.songTitle)
+        } else if lookedUp != nil {
+            lookupTask?.cancel()
+            lookedUp = nil
+        }
+    }
+
+    // MARK: Other services' pages
+
+    /// Reads which page the browser shows (its address, through Accessibility) and that page's
+    /// poster — once per title.
+    private func lookUpPagePicture(source: String, platform: String, title: String) {
+        let marker = source + "|" + title
+        guard lookedUp != marker else { return }
+        lookedUp = marker
+        lookupTask?.cancel()
+        let domains = OTTDetector.domains(forPlatformNamed: platform)
+        guard !domains.isEmpty,
+              let pid = NSRunningApplication.runningApplications(withBundleIdentifier: source).first?.processIdentifier else { return }
+        lookupTask = Task { @MainActor [weak self] in
+            // A web view builds its Accessibility tree on the first read: ask again for a moment.
+            var url: URL?
+            for attempt in 0..<4 {
+                if attempt > 0 { try? await Task.sleep(for: .milliseconds(700 * attempt)) }
+                guard !Task.isCancelled else { return }
+                url = await Task.detached(priority: .utility) { CinemaPicture.webAreaURL(pid: pid, preferring: domains) }.value
+                if let url, Self.isServicePage(url, domains: domains) { break }
+            }
+            if IslandTuning.current.cinemaDebug == true {
+                IslandDebugLog.write("cinema-debug.txt", "PAGE lookup \(platform): \(url.map { Self.isServicePage($0, domains: domains) ? "service page" : "other page (\($0.host ?? "-"))" } ?? "no address")")
+            }
+            guard let self, !Task.isCancelled, let url, Self.isServicePage(url, domains: domains),
+                  let key = Self.titleKey(for: url), MusicManager.shared.bundleIdentifier == source else { return }
+            let pictureKey = self.posterForPage[key] ?? "page:" + key
+            if self.page?.source != source || self.page?.videoID != key || self.page?.artworkKey != pictureKey {
+                self.page = CinemaPageInfo(source: source, videoID: key, artworkKey: pictureKey)
+                self.anchor = nil
+            }
+            if pictureKey.hasPrefix("page:") { self.fetchPagePicture(url, key: pictureKey) }
+            MusicManager.shared.reapplyLastState()
+        }
+    }
+
+    /// An https page of the service itself (not a sign-in page elsewhere, nor another site).
+    nonisolated static func isServicePage(_ url: URL, domains: [String]) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        let hosts = domains.compactMap { $0.split(separator: "/").first.map { String($0).lowercased() } }
+        return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    private func fetchPagePicture(_ url: URL, key: String) {
+        if let known = pictures[key], known.artwork != nil || Date().timeIntervalSince(known.date) < 600 { return }
+        guard !fetching.contains(key) else { return }
+        fetching.insert(key)
+        Task { @MainActor [weak self] in
+            let result = await NetflixTitlePage.poster(of: url)
+            guard let self else { return }
+            self.fetching.remove(key)
+            if IslandTuning.current.cinemaDebug == true {
+                IslandDebugLog.write("cinema-debug.txt", "PAGE poster \(url.host ?? "-"): \(result == nil ? "page not readable" : "name=\(result?.name != nil) picture=\(result?.artwork?.count ?? 0) bytes")")
+            }
+            self.remember(result ?? TitlePage(), for: key)
+        }
     }
 
     private func startReader(source: String) {
@@ -262,9 +362,20 @@ final class CinemaNowPlaying {
         } else if !isNetflix, let title = json["dt"] as? String, !title.isEmpty, !OTTDetector.isServiceName(title) {
             info.title = OTTDetector.withoutServiceName(title)
         }
-        if !isNetflix, let art = json["art"] as? String, let artURL = URL(string: art), artURL.scheme == "https" {
+        // The title moved here from an app or a tab: the poster it showed there (Prime Video's
+        // website names none — its app does). Netflix finds its own key art.
+        let handed = isNetflix ? nil : handoffPicture(for: url)
+        if let handed, info.title == nil, let name = pictures[handed]?.name { info.title = name }
+        if let handed, pictures[handed]?.artwork != nil {
+            info.artworkKey = handed
+        } else if !isNetflix, let art = json["art"] as? String, let artURL = URL(string: art), artURL.scheme == "https" {
             info.artworkKey = "url:" + art
             fetchImage(artURL, key: "url:" + art)
+            // The same title in a browser later shows this poster too.
+            if let url, let key = Self.titleKey(for: url) {
+                posterForPage[key] = "url:" + art
+                if posterForPage.count > 40, let any = posterForPage.keys.first(where: { $0 != key }) { posterForPage[any] = nil }
+            }
         }
         if let duration = json["d"] as? Double, duration.isFinite, duration >= 30 { info.duration = duration }
         if let position = json["p"] as? Double, position.isFinite {
@@ -275,10 +386,61 @@ final class CinemaNowPlaying {
     }
 
     func theaterClosed() {
+        handoff = nil
         if page?.source == Bundle.main.bundleIdentifier {
             page = nil
             anchor = nil
         }
+    }
+
+    // MARK: Moving a title into the Theater
+
+    /// The title at `url` is moving into the Theater: keep the picture and name the island shows
+    /// for it now, for the Theater's page of that title.
+    func handOff(to url: URL, title: String, artwork: Data?) {
+        handoff = nil
+        guard let key = Self.titleKey(for: url) else { return }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usableName = name.isEmpty || OTTDetector.isServiceName(name) ? nil : OTTDetector.withoutServiceName(name)
+        let picture = artwork.flatMap { isSiteIcon($0) ? nil : $0 }
+        guard picture != nil || usableName != nil else { return }
+        handoff = Handoff(key: key, pageKey: nil, platform: CinemaTheater.platform(for: url).name, opened: Date())
+        remember(TitlePage(name: usableName, artwork: picture), for: "handoff:" + key)
+    }
+
+    /// Which title an address shows: Prime Video's title id wherever it appears, Netflix's video id,
+    /// else the page itself (host and path — not the time or other query parts).
+    nonisolated static func titleKey(for url: URL) -> String? {
+        let text = url.absoluteString
+        if let range = text.range(of: #"amzn1\.dv\.gti\.[0-9A-Za-z-]+"#, options: .regularExpression) {
+            return String(text[range]).lowercased()
+        }
+        if url.host?.lowercased().hasSuffix("netflix.com") == true, let id = NetflixPageReader.videoID(in: url) {
+            return "netflix:" + id
+        }
+        if url.isFileURL { return url.path }
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        return host + url.path
+    }
+
+    /// The handed-over picture's key when the Theater's page shows the handed-over title.
+    private func handoffPicture(for url: URL?) -> String? {
+        guard let current = handoff, let url, let matched = Self.match(current, page: url, at: Date()) else { return nil }
+        handoff = matched
+        return "handoff:" + matched.key
+    }
+
+    /// Whether the Theater's page `url` shows the handed-over title (nil: another title). The site
+    /// may move the title to an address of its own soon after opening (a redirect after loading or
+    /// signing in): the first page of the same service then becomes its address too.
+    nonisolated static func match(_ handoff: Handoff, page url: URL, at now: Date) -> Handoff? {
+        guard let key = titleKey(for: url) else { return nil }
+        if key == handoff.key || key == handoff.pageKey { return handoff }
+        guard handoff.pageKey == nil, now.timeIntervalSince(handoff.opened) < handoffSettle,
+              CinemaTheater.platform(for: url).name == handoff.platform else { return nil }
+        var adopted = handoff
+        adopted.pageKey = key
+        return adopted
     }
 
     // MARK: Helpers
@@ -299,6 +461,14 @@ final class CinemaNowPlaying {
         return t == app
     }
 
+    /// A website's own icon rather than a picture of the show: small, or a square logo — Netflix
+    /// sends its 64 × 64 favicon, Prime Video's website its 152 and 196 px home-screen icons.
+    /// Posters and stills are never that small and square.
+    nonisolated static func isSiteIconSize(width: Int, height: Int) -> Bool {
+        let longest = max(width, height)
+        return longest <= 128 || (width == height && longest <= 256)
+    }
+
     /// A site icon (Netflix sends a 64 × 64 favicon as "artwork").
     private func isSiteIcon(_ data: Data?) -> Bool {
         guard let data else { return false }
@@ -308,7 +478,7 @@ final class CinemaNowPlaying {
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             let width = (props[kCGImagePropertyPixelWidth] as? Int) ?? 0
             let height = (props[kCGImagePropertyPixelHeight] as? Int) ?? 0
-            icon = max(width, height) <= 128
+            icon = Self.isSiteIconSize(width: width, height: height)
         }
         iconCheck = (data.count, icon)
         return icon
@@ -524,6 +694,38 @@ enum NetflixTitlePage {
             let name = meta("og:title", in: text).map(cleanTitle)
             var artwork: Data?
             if let image = meta("og:image", in: text).flatMap(URL.init(string:)), isNetflixImage(image) {
+                artwork = await CinemaArtwork.download(image)
+            }
+            return CinemaNowPlaying.TitlePage(name: name, artwork: artwork)
+        } catch {
+            return nil
+        }
+    }
+
+    /// Any service's title page (the address the browser shows): its name and poster from og:title
+    /// and og:image, which sit near the top. Without cookies; at most the first ~96 KB are read.
+    static func poster(of url: URL) async -> CinemaNowPlaying.TitlePage? {
+        guard url.scheme == "https" else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue(CinemaTheater.safariUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("text/html", forHTTPHeaderField: "Accept")
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            var head = Data()
+            head.reserveCapacity(65_536)
+            for try await byte in bytes {
+                head.append(byte)
+                if head.count >= 98_304 { break }
+                if head.count % 4096 == 0, let text = String(data: head, encoding: .utf8), text.contains("og:image"),
+                   meta("og:image", in: text) != nil {
+                    break
+                }
+            }
+            guard let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) else { return nil }
+            let name = meta("og:title", in: text).map(cleanTitle).map { OTTDetector.withoutServiceName($0) }
+            var artwork: Data?
+            if let image = meta("og:image", in: text).flatMap(URL.init(string:)), image.scheme == "https" {
                 artwork = await CinemaArtwork.download(image)
             }
             return CinemaNowPlaying.TitlePage(name: name, artwork: artwork)

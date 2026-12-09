@@ -106,6 +106,8 @@ struct IslandCompactActivityView: View {
                 pillView(pill)
             case .banner(let banner):
                 IslandBannerView(banner: banner)
+            case .theaterSuggestion(let offer):
+                IslandTheaterSuggestionView(suggestion: offer)
             case .timer:
                 if let timer = timers.primaryTimer {
                     let extra = timers.activeTimerCount - 1
@@ -418,6 +420,114 @@ struct IslandBannerView: View {
     }
 }
 
+// MARK: - "Watch in the Theater?" (grows out of the island)
+
+/// A show or film just started on a streaming service: one click carries it into the Theater at
+/// the same second. Hovering keeps it (the island doesn't open under it); it goes on its own.
+struct IslandTheaterSuggestionView: View {
+    let suggestion: TheaterSuggestion
+    @EnvironmentObject var vm: BoringViewModel
+    @ObservedObject private var music = MusicManager.shared
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 6) {
+            IslandCompactRow(sideWidth: 60) {
+                poster
+            } trailing: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles.tv.fill").font(.system(size: 10, weight: .semibold))
+                    Text("Theater").font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(.white.opacity(0.6))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Watch in the Theater?")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text(whatLine)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(whereLine(at: context.date))
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
+            .frame(width: 330, alignment: .leading)
+            .padding(.horizontal, 4)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button { CinemaSuggestion.shared.notNow() } label: {
+                    Text("Not now")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(.white.opacity(0.14)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Not for \(suggestion.platform.isEmpty ? "this app" : suggestion.platform) for the next hour")
+                .accessibilityIdentifier("cinema.suggest.notNow")
+                Button { CinemaSuggestion.shared.accept() } label: {
+                    Label("Watch in Theater", systemImage: "play.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(.white))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("The same title on the whole screen, carrying on from this second")
+                .accessibilityIdentifier("cinema.suggest.watch")
+            }
+            .frame(width: 330)
+            .padding(.horizontal, 4)
+            .padding(.bottom, 12)
+        }
+        .contentShape(Rectangle())
+        .onHover { CinemaSuggestion.shared.hold($0) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("cinema.suggest")
+    }
+
+    private var whatLine: String {
+        let title = music.songTitle.isEmpty ? suggestion.title : music.songTitle
+        return [OTTDetector.withoutServiceName(title), suggestion.platform]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    private func whereLine(at date: Date) -> String {
+        guard music.songDuration > 0 else { return "The whole screen, beside the notch too" }
+        let position = music.estimatedPlaybackPosition(at: date)
+        guard position >= 5 else { return "The whole screen, beside the notch too" }
+        return "Carries on at \(IslandTimerManager.clock(position)) on the whole screen"
+    }
+
+    @ViewBuilder
+    private var poster: some View {
+        let size = max(14, vm.effectiveClosedNotchHeight - 12)
+        if !music.usingAppIconForArtwork {
+            Image(nsImage: music.albumArt)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        } else {
+            Image(systemName: "play.tv.fill")
+                .font(.system(size: size - 9, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(.white.opacity(0.15)))
+        }
+    }
+}
+
 // MARK: - Minimal bubble (second live activity)
 
 struct IslandMinimalBubble: View {
@@ -489,7 +599,7 @@ struct IslandMinimalBubble: View {
             Image(systemName: "mic.slash.fill").font(.system(size: icon - 2, weight: .semibold)).foregroundStyle(.red)
         case .focus:
             FocusBubble(diameter: diameter)
-        case .pill, .banner:
+        case .pill, .banner, .theaterSuggestion:
             EmptyView()
         }
     }

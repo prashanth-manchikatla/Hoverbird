@@ -60,6 +60,8 @@ enum IslandCompactActivity: Equatable {
     case timerRinging
     case pill(IslandPill)
     case banner(IslandBanner)
+    /// "Watch in the Theater?" — a streaming title just started (CinemaSuggestion).
+    case theaterSuggestion(TheaterSuggestion)
     case timer
     case order(UUID)
     case iPhoneActivity(String)
@@ -210,6 +212,7 @@ final class IslandActivityHub: ObservableObject {
         if timers.isRinging { live.append(.timerRinging) }
         if let pill { live.append(.pill(pill)) }
         if let banner { live.append(.banner(banner)) }
+        if let offer = CinemaSuggestion.shared.current { live.append(.theaterSuggestion(offer)) }
         let mic = MicCameraMonitor.shared
         if mic.isMuted && mic.micInUse && Defaults[.micMutedIndicator] { live.append(.micMuted) }
         let ai = AIUsageStore.shared
@@ -237,7 +240,7 @@ final class IslandActivityHub: ObservableObject {
             // Secondary: next persistent activity, then music, then awake.
             let persistent = live.dropFirst().first { activity in
                 switch activity {
-                case .pill, .banner, .recordingCountdown: return false
+                case .pill, .banner, .theaterSuggestion, .recordingCountdown: return false
                 default: return true
                 }
             }
@@ -256,6 +259,7 @@ final class IslandActivityHub: ObservableObject {
         // Transient pills/banners never become the bubble.
         if case .pill = newSecondary { newSecondary = nil }
         if case .banner = newSecondary { newSecondary = nil }
+        if case .theaterSuggestion = newSecondary { newSecondary = nil }
 
         if newPrimary != primary || newSecondary != secondary {
             withAnimation(Defaults[.islandMotionStyle].interactive) {

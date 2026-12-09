@@ -15,7 +15,7 @@ and each one is either essential to what you asked for or switched off until you
 | Copy Text / Scan QR | The area of the screen you select, read with Apple's on-device Vision | The clipboard |
 | Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
-| Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays | In memory |
+| Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays; for other streaming services in a browser or web app, the address of the page that's playing (through Accessibility, once per title) | In memory |
 | Cinema · Theater | The streaming site you open in it | Its own website data on this Mac, like a browser's: your sign-ins (kept until you use **Settings › Cinema › Sign out of all**; sign-ins a site would drop when Hoverbird quits are kept for 30 days only if you turn that on in Settings › Cinema), the Netflix profile you use there, and an encryption key for the site's stored data (`Application Support/Hoverbird/Theater/webcrypto.key`, owner-only — never the Keychain) |
 | Cinema · Reuse sign-in *(opt-in)* | When you turn on “Reuse my browser sign-in” and grant Full Disk Access: the cookies and local storage of the streaming service's own sites (for Prime Video, also your Amazon sign-in), read from Safari's own data folder — never changed, never any Keychain, and nothing from any other site | In memory, while the Theater is open — never written to the Theater's website data |
 | Camera & screen capture | Only while you use them | Your capture folder |
@@ -35,6 +35,7 @@ app that isn't sandboxed — see [docs/security.md](security.md).
 | Weather | Open-Meteo (`api.open-meteo.com`), and Apple's geocoder for your city's name | When the Calendar section shows weather |
 | Lyrics | LRCLIB (`lrclib.net`) | When lyrics are shown for a song — never for movies and shows |
 | Cinema · Netflix picture | The title's public page on `www.netflix.com` (only its first few KB) and its image on Netflix's image servers (`*.nflxso.net`) — no cookies, nothing about you | Once per title, while it plays on Netflix |
+| Cinema · streaming picture | The public page you're watching on another streaming service in a browser or web app (only its first ~96 KB, from that service's own site) and the picture it names (`og:image`) — no cookies, nothing about you | Once per title, while it plays there |
 | AI Usage · live limits *(opt-in)* | `api.anthropic.com` (Claude), `chatgpt.com` (Codex), `cli-chat-proxy.grok.com` (Grok) | Every few minutes while it matters; only for providers you switched on |
 | AI Usage · API accounts *(opt-in)* | `openrouter.ai`, `api.openai.com`, `api.deepseek.com` | Every 10 minutes, only for keys you added |
 | Update check | `api.github.com` (this repository's releases) — no cookies; the User-Agent says only the version | Once a day; turn it off in *Settings › About › Updates* |

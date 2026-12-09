@@ -44,6 +44,7 @@ enum HoverbirdBootstrap {
         BatteryAlerts.shared.start()
         CinemaMode.shared.start()     // full-screen video: quiet island, held banners, picture mode
         CinemaNowPlaying.shared.start() // streaming pages' title, episode, picture and time
+        CinemaSuggestion.shared.start() // "Watch in the Theater?" when a show or film starts
         DownloadsWatcher.shared.start()
         DrivesMonitor.shared.start()
 

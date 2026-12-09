@@ -109,7 +109,8 @@ struct AlbumArtView: View {
                     } else if liveVideoEnabled && vm.notchState == .open {
                         // Hoverbird: the playing video itself, live, in the artwork space.
                         LiveVideoView(fill: liveVideoFrame == .fill)
-                            .opacity(liveVideo.hasVideo ? 1 : 0)
+                            // Hoverbird: a picture that froze while playing (its window isn't drawing) → the artwork.
+                            .opacity(liveVideo.showsLivePicture ? 1 : 0)
                             .allowsHitTesting(false)
                         if let hint = liveVideo.hint, !liveVideo.hasVideo {
                             VStack {

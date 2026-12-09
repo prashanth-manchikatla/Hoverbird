@@ -78,6 +78,8 @@ final class IslandLockScreen: ObservableObject {
             return false    // copied text, saved captures, device names, downloads, other notes
         case .banner, .order, .iPhoneActivity, .calendarSoon, .aiAttention, .aiWorking, .aiUsage:
             return false    // notification text, orders, Live Activities, events, prompts, usage
+        case .theaterSuggestion:
+            return false    // the title you're watching
         }
     }
 }

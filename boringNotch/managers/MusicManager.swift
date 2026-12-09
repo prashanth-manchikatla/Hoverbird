@@ -64,6 +64,9 @@ class MusicManager: ObservableObject {
     @Published var volumeControlSupported: Bool = true
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @Published var usingAppIconForArtwork: Bool = false
+    /// Hoverbird: the picture of what's playing as Now Playing gave it (nil while the app's icon stands
+    /// in) — the Theater keeps it when a title moves there (Prime Video's website gives none).
+    var currentArtworkData: Data? { usingAppIconForArtwork ? nil : artworkData }
     @Published var currentLyrics: String = ""
     @Published var isFetchingLyrics: Bool = false
     @Published var syncedLyrics: [(time: Double, text: String)] = []
@@ -248,9 +251,12 @@ class MusicManager: ObservableObject {
                     self.updateAlbumArt(newAlbumArt: appIconImage)
                 }
             }
+            let keptArtwork = state.artwork != nil && state.artwork == self.artworkData
             self.artworkData = state.artwork
 
-            if artworkChanged || state.artwork == nil {
+            // Hoverbird: also when the same picture stays (Now Playing updates now keep it) —
+            // otherwise every later update looked like a new title and flipped the artwork again.
+            if artworkChanged || state.artwork == nil || keptArtwork {
                 // Update last artwork change values
                 self.lastArtworkTitle = state.title
                 self.lastArtworkArtist = state.artist
