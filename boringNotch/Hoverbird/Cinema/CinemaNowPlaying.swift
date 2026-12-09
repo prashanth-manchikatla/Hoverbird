@@ -686,7 +686,7 @@ enum NetflixTitlePage {
             for try await byte in bytes {
                 head.append(byte)
                 if head.count >= 65_536 { break }
-                if head.count % 2048 == 0, let text = String(data: head, encoding: .utf8), text.contains("og:image") && text.contains("og:title") {
+                if head.count % 2048 == 0, let text = String(data: head, encoding: .utf8), hasCompleteHead(text) {
                     break
                 }
             }
@@ -737,6 +737,14 @@ enum NetflixTitlePage {
     private static func isNetflixImage(_ url: URL) -> Bool {
         guard url.scheme == "https", let host = url.host else { return false }
         return ["nflxso.net", "nflximg.net", "nflxext.com", "netflix.com"].contains { host.hasSuffix($0) }
+    }
+
+    /// Enough of the page is in to stop reading: both tags can be read whole. Their names alone aren't
+    /// enough — a tag cut off at a 2 KB boundary has no picture address yet, and the island then showed
+    /// the Netflix tile instead of the title's poster (whenever og:image happened to straddle one).
+    static func hasCompleteHead(_ html: String) -> Bool {
+        html.contains("og:image") && html.contains("og:title")
+            && meta("og:image", in: html) != nil && meta("og:title", in: html) != nil
     }
 
     /// <meta … property="og:image" content="…">
