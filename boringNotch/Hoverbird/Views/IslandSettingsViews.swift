@@ -996,6 +996,7 @@ struct IPhoneNotificationSettings: View {
     @Default(.notificationBannerSeconds) private var bannerSeconds
     @Default(.mutedNotificationApps) private var mutedApps
     @Default(.orderTrackingExtraKeywords) private var extraKeywords
+    @Default(.keepAppsOpenForNotifications) private var keepOpen
     @State private var newMuted = ""
     @State private var newKeyword = ""
     @State private var diagnosticsURL: URL?
@@ -1063,6 +1064,21 @@ struct IPhoneNotificationSettings: View {
                     .foregroundStyle(mirror.isActive ? .green : .secondary)
                     .font(.callout)
             } header: { Text("Notifications") }
+            Section {
+                ForEach(NotificationKeepAlive.installed) { app in
+                    Toggle("Keep \(app.name) open for its messages", isOn: Binding(
+                        get: { keepOpen.contains(app.bundleID) },
+                        set: { NotificationKeepAlive.shared.setKeptOpen(app.bundleID, $0) }))
+                }
+                if NotificationKeepAlive.installed.isEmpty {
+                    Text("No supported chat app (Slack, Teams, WhatsApp, Discord, Telegram, Signal, Messenger) is installed on this Mac.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Chat apps")
+            } footer: {
+                footnote("When an app is on both your iPhone and this Mac, macOS shows its notifications only from the Mac app — so while Slack for Mac is closed, no Slack message reaches this Mac, not even the ones your iPhone gets. Hoverbird keeps the apps you pick running in the background, hidden, so their messages show in the island like your other notifications.")
+            }
             Section {
                 Button("Export diagnostics…") {
                     live.refresh()
