@@ -95,6 +95,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Some Netflix titles showed the plain Netflix tile on the island instead of their poster — in the Theater and
+  in a browser or web app alike: Hoverbird stopped reading the title's public page as soon as the words
+  "og:image" and "og:title" had arrived, which for some titles was in the middle of the picture's tag, so the
+  picture's address was cut off. It now reads on until both tags are whole.
 - Prime Video in the Theater showed the website's logo (or the plain "Prime Video" tile) on the island, not the
   film's poster: the website gives Now Playing only its 152–196 px home-screen icon, which Hoverbird took for a
   picture of the film. A website's icon (up to 256 px square) is no longer taken for one, and a title moved into
