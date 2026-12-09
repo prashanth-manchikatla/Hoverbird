@@ -8,6 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **The island opens to what you were just doing:** hover it after copying something and it opens Clipboard;
+  while media plays, or right after you switch to the app that's playing, Home; while an AI agent works on your
+  prompt, or when you switch to the app it runs in (VS Code, Cursor, a terminal, Claude, ChatGPT), AI Usage; after
+  a screenshot or recording, Capture; after a download, Shelf; and a tab you picked yourself stays picked. The
+  newest of these wins — a copy, a screenshot or a tab you picked counts for ten minutes, media while it plays,
+  an agent while it works. Something urgent (a banner, a ringing timer, an agent that needs you, the Theater
+  offer) still opens its own section first. *Settings › General › Open the section for what you did last*
+  turns it off.
 - **"Watch in the Theater?":** when a film, an episode or a documentary starts playing on a streaming service —
   in its app (Prime Video), a web app (Netflix) or a browser tab (JioHotstar in Safari) — the island offers,
   once, to move it into the full-screen Theater. **Watch in Theater** opens the same title there at the same

@@ -9,6 +9,7 @@ and each one is either essential to what you asked for or switched off until you
 | Feature | What it reads | Where results are kept |
 |---|---|---|
 | AI Usage | Logs your AI tools already write: `~/.claude`, `~/.codex`, `~/.gemini`, `~/.grok` | In memory only. Prompt text is shown in the app but never written anywhere by Hoverbird |
+| Which section the island opens to | What you did last: a new clipboard item, media starting, an AI agent starting work, the app you switch to (its bundle id), a screenshot or download, the tab you pick | In memory only: the last few actions and when, never what you copied |
 | Notes | — | `~/Library/Application Support/Hoverbird/notes.json` (owner-only) |
 | Clipboard history | The clipboard (skipping password managers, concealed items and the one-time codes Hoverbird copies) | `Application Support/Hoverbird/clipboard.json` and its images (owner-only) |
 | Notifications | Notification banners, through Accessibility | In memory |

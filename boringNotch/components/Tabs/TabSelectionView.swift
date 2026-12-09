@@ -64,6 +64,7 @@ struct TabSelectionView: View {
                     }
                 }
                 .frame(height: 28)
+                .accessibilityIdentifier("island.tab.\(tab.id)")
                 .foregroundStyle(selected ? .white : .gray)
                 .background {
                     // Selected tab: a sliding capsule. (No clipping here, so hover tags can show.)

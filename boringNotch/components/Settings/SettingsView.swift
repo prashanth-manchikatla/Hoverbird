@@ -378,6 +378,15 @@ struct GeneralSettings: View {
                     Text("Enable haptic feedback")
             }
             Toggle("Remember last tab", isOn: $coordinator.openLastTabByDefault)
+            Defaults.Toggle(key: .islandSmartSections) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Open the section for what you did last")
+                    Text("Copied something: Clipboard. Media playing: Home. An AI agent at work, or you're in its app: AI Usage. Picked a tab: that tab.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("settings.smart-sections")
             if openNotchOnHover {
                 Slider(value: $minimumHoverDuration, in: 0...1, step: 0.1) {
                     HStack {

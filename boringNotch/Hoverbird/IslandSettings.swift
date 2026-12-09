@@ -134,6 +134,9 @@ extension Defaults.Keys {
     static let islandHiddenTabs = Key<[String]>("islandHiddenTabs", default: [])
     /// Top-bar buttons turned off in Settings › Top bar (IslandHeaderItem ids). Settings can't be hidden.
     static let islandHiddenHeaderButtons = Key<[String]>("islandHiddenHeaderButtons", default: [])
+    /// Hovering opens the section for what you did last: Clipboard after a copy, Home while media
+    /// plays, AI Usage while an agent works on your prompt (IslandContextRouter).
+    static let islandSmartSections = Key<Bool>("islandSmartSections", default: true)
 
     // MARK: Awake (keep the Mac awake)
     static let awakeKeepDisplayOn = Key<Bool>("awakeKeepDisplayOn", default: true)

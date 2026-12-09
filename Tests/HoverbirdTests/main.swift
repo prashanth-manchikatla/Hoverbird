@@ -41,6 +41,7 @@ let suites: [TestSuite] = [
     otherAppMenuCloserTests,
     cinemaSuggestionTests,
     featureRegressionTests,
+    islandContextRouterTests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

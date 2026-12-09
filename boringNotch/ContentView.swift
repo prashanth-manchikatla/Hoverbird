@@ -350,6 +350,10 @@ struct ContentView: View {
             coordinator.currentView = tab
             doOpen(choosingTab: false)
         }
+        .onChange(of: coordinator.currentView) { _, view in
+            // Hoverbird: a section you open yourself is "what you did last" (IslandContextRouter).
+            if vm.notchState == .open { IslandContextRouter.shared.visited(view) }
+        }
         .onChange(of: interactionLock.menuOpen) { _, open in
             // A menu from the island just closed: collapse if the pointer left meanwhile.
             guard !open, vm.notchState == .open, !isHovering else { return }
@@ -717,9 +721,19 @@ struct ContentView: View {
            !vm.anyDropZoneTargeting, !(hub.primary?.showsOverFullScreen ?? false) {
             // Hoverbird Cinema: hovering the notch during a full-screen video shows the player.
             coordinator.currentView = .home
-        } else if choosingTab, vm.notchState == .closed, let tab = tab(for: hub.primary) {
-            coordinator.currentView = tab
-            if case .banner(let banner)? = hub.primary { NotificationMirror.shared.focus(banner.notificationID) }
+            IslandContextRouter.shared.opened(.home)
+        } else if choosingTab, vm.notchState == .closed {
+            // Something urgent in the closed island opens its own section; otherwise the section for
+            // what you did last (a copy → Clipboard, playing media → Home, an agent at work → AI Usage);
+            // otherwise the closed island's activity, else the usual tab.
+            let urgent = hub.primary.map(IslandContextRouter.routesFirst) ?? false
+            if let tab = (urgent ? tab(for: hub.primary) : nil)
+                ?? IslandContextRouter.shared.suggestedSection()
+                ?? tab(for: hub.primary) {
+                coordinator.currentView = tab
+                IslandContextRouter.shared.opened(tab)
+                if tab == .notifications, case .banner(let banner)? = hub.primary { NotificationMirror.shared.focus(banner.notificationID) }
+            }
         }
         withAnimation(motionStyle.open) {
             vm.open()

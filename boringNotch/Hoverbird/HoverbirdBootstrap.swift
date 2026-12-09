@@ -38,6 +38,8 @@ enum HoverbirdBootstrap {
         if Defaults[.monitorInIsland] { SystemMonitor.shared.startIfNeeded() }
         // AI Usage: reads the AI tools' local logs (FSEvents-driven; idle when you're not using AI).
         AIUsageStore.shared.start()
+        // Hover opens the section for what you did last (copy, media, AI, …). Listens, never polls.
+        IslandContextRouter.shared.start()
         // Meeting kit: mic mute + "camera / mic in use" (CoreAudio / CoreMediaIO listeners, no polling).
         MicCameraMonitor.shared.start()
         _ = FocusManager.shared // eye-break reminders, if on

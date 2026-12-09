@@ -42,6 +42,12 @@ tuned or switched off.
   Smooth and Snappy; Reduce Motion uses the plain spring too.
 - **Opening:** hover the notch, flick the pointer to the top edge for an instant open, or swipe down
   with two fingers (up to close). The pill grows slightly as the pointer approaches. **Pin** keeps it open.
+- **Opens to what you were just doing:** after a copy, Clipboard; while media plays (or in the app that's
+  playing), Home; while an AI agent works on your prompt (or in the app it runs in), AI Usage; after a
+  screenshot, Capture; after a download, Shelf; a tab you picked stays picked. The newest wins: a copy, a
+  screenshot or a picked tab counts for ten minutes, media while it plays, an agent while it works. Urgent
+  things (a banner, a ringing timer, an agent that needs you) still come first. *Settings › General* can turn
+  it off; then *Remember last tab* decides, as before.
 - **Header:** Windows · Pin · Lock · Awake · Calendar · Camera · Connections · **Settings** (always last).
 - **Tabs:** Home · Shelf · Clipboard · Capture · Notifications · Timer · Notes · AI Usage · Shortcuts ·
   Monitor. Tab buttons share the space beside the notch.
