@@ -10,6 +10,8 @@ import AVFoundation
 
 enum OnboardingStep {
     case welcome
+    /// Every permission on one screen with one "Allow All" (Hoverbird).
+    case permissions
     case cameraPermission
     case calendarPermission
     case remindersPermission
@@ -32,7 +34,7 @@ struct OnboardingView: View {
             case .welcome:
                 WelcomeView {
                     withAnimation(.easeInOut(duration: 0.6)) {
-                        step = .cameraPermission
+                        step = .permissions
                     }
                 }
                 .transition(.opacity)
@@ -144,6 +146,14 @@ struct OnboardingView: View {
                 )
                 .transition(.opacity)
                 
+            case .permissions:
+                PermissionsSetupView {
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        step = .musicPermission
+                    }
+                }
+                .transition(.opacity)
+
             case .musicPermission:
                 MusicControllerSelectionView(
                     onContinue: {

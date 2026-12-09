@@ -69,6 +69,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Windows › Arrange picks and orders your windows:** split the screen into 2–6 (new 4-, 5- and 6-window
   layouts), click the windows in the order you want them (zone 1, 2, 3…), and swap zones by dragging one onto
   another or clicking two. The island and the Expand panel share the same choice.
+- **Every permission on one screen:** the first-run setup now lists everything Hoverbird uses — camera,
+  microphone, calendars, reminders, location, Bluetooth, the Downloads and Desktop folders, controlling Music,
+  Spotify and your browser, Accessibility and Screen Recording — with one **Allow All** button. macOS still
+  shows its own Allow for each one (Accessibility and Screen Recording are switches in System Settings); the
+  list ticks itself off, and each feature turns on as soon as it's allowed. *Settings › Permissions* shows the
+  same checklist, with Allow All and **Open the setup screen**.
 
 ### Changed
 
