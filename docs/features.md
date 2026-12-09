@@ -156,12 +156,22 @@ A live view of how much AI you use, read from the logs your tools already keep o
   pace). Without live limits, the current 5-hour window is estimated from your activity.
 - **Live limits (opt-in):** the exact numbers Claude Code shows in `/usage` — read with Claude Code's own
   sign-in, read from the Keychain the same way Claude Code reads it. Codex and Grok CLI work the same way with their sign-ins.
-- **Agents:** every running session — *Working*, *Idle* or **Needs you** (waiting for a permission or an
-  answer) — with what it's doing, its subagents, its tokens, and a button to bring its app forward.
-- **Tasks:** every prompt you gave an agent, with how long it ran, its tokens and approximate cost
-  (subagent calls are credited to the prompt that started them).
-- **Sessions:** a time log with active time, tasks, tokens and cost. **Models**, **Projects** and a **Log**
-  of every call. Everything exports to CSV.
+- **Sessions (the island's middle card):** every running session by name — Claude Code's own name such as
+  `downloads-0f`, and its title — *Working*, *Idle* or **Needs you** (waiting for a permission or an answer),
+  with what it's doing, its subagents and tokens; then the sessions that ended in the last two days.
+- **Tasks (island):** every session with its tokens, cost, prompts, calls, active time and model.
+- **One session (tap it):** tokens in / out / cached, cost at API prices, its share of today's tokens, a chart
+  over its run and its models; **Prompts** (each one with its time, duration, tokens and cost), **Calls**
+  (every model call), **Tools** (how often it used each tool, recent commands, pages and searches) and
+  **Files** (what it edited, how many it read); plus when it started and how long it ran, project, branch,
+  app, subagents, tool and API errors, times you stopped it, compactions, thinking time, effort, permission
+  mode and version. Tools and files come from the session's Claude Code log, read only while you look at it.
+- **Privacy:** the eye button (or *Settings › AI Usage*) hides prompts, commands, project, file and session
+  names; the numbers stay.
+- **AI Usage window (⤢):** **Tasks** (every prompt you gave an agent, with how long it ran, its tokens and
+  approximate cost; subagent calls are credited to the prompt that started them), **Sessions** (a time log
+  with active time, tasks, tokens and cost), **Models**, **Projects** and a **Log** of every call. Everything
+  exports to CSV.
 - **Closed island:** an agent that needs you takes over; a working agent shows its timer; 📌 keeps the
   tightest limit's percentage visible.
 - **Alerts:** 50 / 80 / 95 % of a limit, "runs out at this pace", limit reached, limit reset, and

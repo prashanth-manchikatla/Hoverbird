@@ -32,10 +32,12 @@ enum ClaudeAgents {
             let title = session.flatMap { db.titles[$0] }
                 ?? session.flatMap { db.sessions[$0]?.title }
                 ?? project
+            let name = (obj["name"] as? String).flatMap { $0.isEmpty ? nil : AIFormat.oneLine($0, limit: 40) }
             var agent = AIAgent(id: "claude.\(pid)", provider: .claude, pid: pid, sessionID: session, title: title,
                                 project: project, cwd: cwd, host: ClaudeCodeIngestor.host(obj["entrypoint"] as? String),
-                                status: status, waitingFor: (obj["waitingFor"] as? String).map(prettyWaitingFor),
+                                name: name, status: status, waitingFor: (obj["waitingFor"] as? String).map(prettyWaitingFor),
                                 startedAt: started, statusSince: since)
+            if let session, let name { db.names[session] = name }
             if let session {
                 agent.lastActivity = db.activity[session]
                 agent.subagents = subagents(session: session, roots: projectRoots, now: now)

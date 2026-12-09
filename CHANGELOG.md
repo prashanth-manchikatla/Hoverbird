@@ -16,6 +16,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   an agent while it works. Something urgent (a banner, a ringing timer, an agent that needs you, the Theater
   offer) still opens its own section first. *Settings › General › Open the section for what you did last*
   turns it off.
+- **AI sessions in the island:** the AI tab's middle card lists your sessions by name (Claude Code's
+  `downloads-0f` and its title) — running ones with what they're doing, then recent ones — and **Tasks** now
+  lists every session with its tokens, cost, prompts, calls, active time and model. Tap one to see all of it:
+  tokens in, out and cached, cost at API prices, its share of today, a chart over its run, models, every prompt
+  with what it cost, every call, and — for Claude Code, read from its log when you open it — the tools it used,
+  the files it edited, its recent commands, pages and searches, its subagents, tool and API errors, times you
+  stopped it, compactions, thinking time, effort, permission mode and version, with buttons to bring its app
+  forward or show its log file. An eye button in the tab hides prompts, commands, file and session names for
+  screen sharing (numbers stay).
 - **"Watch in the Theater?":** when a film, an episode or a documentary starts playing on a streaming service —
   in its app (Prime Video), a web app (Netflix) or a browser tab (JioHotstar in Safari) — the island offers,
   once, to move it into the full-screen Theater. **Watch in Theater** opens the same title there at the same

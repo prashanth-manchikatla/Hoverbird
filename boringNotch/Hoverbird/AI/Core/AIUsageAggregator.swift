@@ -43,31 +43,11 @@ enum AIUsageAggregator {
         for t in db.tasks.values { tasksBySession[t.sessionID, default: []].append(t) }
         var builtTasks: [AITaskRecord] = []
         var builtSessions: [AISessionRecord] = []
-        for (sessionID, var session) in db.sessions {
+        for (sessionID, session) in db.sessions {
             let calls = (bySession[sessionID] ?? []).sorted { $0.time < $1.time }
-            var tasks = (tasksBySession[sessionID] ?? []).sorted { $0.start < $1.start }
-            var index: [String: Int] = [:]
-            for (i, t) in tasks.enumerated() { index[t.id] = i }
-            var models: [String: Int] = [:]
-            for call in calls {
-                session.totals.add(call)
-                models[call.model, default: 0] += 1
-                var slot = call.taskID.flatMap { index[$0] }
-                if slot == nil, !tasks.isEmpty, let last = tasks.lastIndex(where: { $0.start <= call.time }) { slot = last }
-                guard let i = slot else { continue }
-                tasks[i].totals.add(call)
-                if call.time > tasks[i].end { tasks[i].end = call.time }
-                if !tasks[i].models.contains(call.model) { tasks[i].models.append(call.model) }
-                if call.isSubagent { tasks[i].subagentCalls += 1 }
-            }
-            session.activeSeconds = activeTime(calls.map(\.time) + tasks.map(\.start))
-            session.taskCount = tasks.count
-            session.models = models.sorted { $0.value > $1.value }.map(\.key)
-            if let title = db.titles[sessionID] { session.title = title }
-            if session.title == nil { session.title = tasks.first?.prompt }
-            session.reportedCost = db.reportedCosts[sessionID] ?? session.reportedCost
+            let (built, tasks) = assemble(session: session, calls: calls, tasks: tasksBySession[sessionID] ?? [], db: db)
             builtTasks += tasks
-            builtSessions.append(session)
+            builtSessions.append(built)
         }
         let sessionsByID = Dictionary(uniqueKeysWithValues: builtSessions.map { ($0.id, $0) })
         let latestTaskBySession = Dictionary(grouping: builtTasks, by: \.sessionID).compactMapValues { $0.max { $0.start < $1.start } }
@@ -150,6 +130,76 @@ enum AIUsageAggregator {
         snapshot.log = Array(db.requests.values.sorted { $0.time > $1.time }.prefix(500))
         snapshot.generated = now
         return snapshot
+    }
+
+    /// One session's totals and tasks: its calls (oldest first) added up, and each call credited to the
+    /// prompt it worked on (subagent calls to the prompt running at that moment).
+    static func assemble(session input: AISessionRecord, calls: [AIRequestRecord], tasks rawTasks: [AITaskRecord],
+                         db: AIUsageDB) -> (AISessionRecord, [AITaskRecord]) {
+        var session = input
+        var tasks = rawTasks.sorted { $0.start < $1.start }
+        var index: [String: Int] = [:]
+        for (i, t) in tasks.enumerated() { index[t.id] = i }
+        var models: [String: Int] = [:]
+        for call in calls {
+            session.totals.add(call)
+            models[call.model, default: 0] += 1
+            var slot = call.taskID.flatMap { index[$0] }
+            if slot == nil, !tasks.isEmpty, let last = tasks.lastIndex(where: { $0.start <= call.time }) { slot = last }
+            guard let i = slot else { continue }
+            tasks[i].totals.add(call)
+            if call.time > tasks[i].end { tasks[i].end = call.time }
+            if !tasks[i].models.contains(call.model) { tasks[i].models.append(call.model) }
+            if call.isSubagent { tasks[i].subagentCalls += 1 }
+        }
+        session.activeSeconds = activeTime(calls.map(\.time) + tasks.map(\.start))
+        session.taskCount = tasks.count
+        session.models = models.sorted { $0.value > $1.value }.map(\.key)
+        if let title = db.titles[session.id] { session.title = title }
+        if session.title == nil { session.title = tasks.first?.prompt }
+        session.reportedCost = db.reportedCosts[session.id] ?? session.reportedCost
+        session.name = db.names[session.id] ?? session.name
+        return (session, tasks)
+    }
+
+    /// Everything about one session, for the island's session view. Nil when it isn't in the logs.
+    static func detail(sessionID: String, db: AIUsageDB, now: Date = Date(), buckets: Int = 24) -> AISessionDetail? {
+        guard let raw = db.sessions[sessionID] else { return nil }
+        let calls = db.requests.values.filter { $0.sessionID == sessionID }.sorted { $0.time < $1.time }
+        let (session, tasks) = assemble(session: raw, calls: calls, tasks: db.tasks.values.filter { $0.sessionID == sessionID }, db: db)
+        var detail = AISessionDetail(session: session)
+        detail.tasks = tasks
+        detail.calls = calls.reversed()
+
+        var models: [String: AIUsageTotals] = [:]
+        for call in calls { models[call.model, default: .zero].add(call) }
+        detail.byModel = models.map { AIModelUsage(model: $0.key, totals: $0.value) }.sorted { $0.totals.tokens.total > $1.totals.tokens.total }
+
+        // Tokens over the session's span.
+        if let first = calls.first?.time, let last = calls.last?.time, buckets > 0 {
+            let span = max(60, last.timeIntervalSince(first))
+            var line = Array(repeating: 0, count: buckets)
+            for call in calls {
+                let slot = min(buckets - 1, max(0, Int(call.time.timeIntervalSince(first) / span * Double(buckets))))
+                line[slot] += call.tokens.total
+            }
+            detail.timeline = line
+        }
+
+        // Its share of today's tokens (same provider).
+        let today = Calendar.current.startOfDay(for: now)
+        var mine = 0, all = 0
+        for r in db.requests.values where r.provider == session.provider && r.time >= today {
+            all += r.tokens.total
+            if r.sessionID == sessionID { mine += r.tokens.total }
+        }
+        if all > 0, mine > 0 { detail.shareOfToday = Double(mine) / Double(all) }
+
+        detail.lastActivity = db.activity[sessionID]
+        detail.limitHits = db.limitEvents.values.filter {
+            $0.provider == session.provider && $0.status == "rejected" && $0.time >= session.start && $0.time <= session.end
+        }.count
+        return detail
     }
 
     // MARK: Limits

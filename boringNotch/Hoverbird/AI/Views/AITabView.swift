@@ -3,9 +3,10 @@
 //  Hoverbird · AI Usage
 //
 //  ✦ AI tab in the island. Overview: the focused provider's limits (with a pace marker),
-//  the agents that are running, and today / this week. Tasks: what each prompt cost.
-//  Log: every model call. ⤢ opens the full AI Usage window; 📌 keeps the tightest
-//  limit in the closed island.
+//  the sessions (running ones with their names, then recent), and today / this week.
+//  Tasks: every session with its numbers. Log: every model call. Tap a session for all of
+//  it (AISessionViews). ⤢ opens the full AI Usage window; 📌 keeps the tightest limit in the
+//  closed island; the eye hides prompts, commands and names (screen sharing).
 //
 
 import Defaults
@@ -18,6 +19,9 @@ struct AITabView: View {
     @Default(.aiUsageInIsland) private var pinned
     @Default(.aiUsageEnabled) private var enabled
     @Default(.aiFocusedProvider) private var focusedRaw
+    @Default(.aiHideDetails) private var hide
+    /// The session shown in detail (nil = the lists).
+    @State private var openSession: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
@@ -29,11 +33,19 @@ struct AITabView: View {
                 } else if store.snapshot.detectedProviders.isEmpty {
                     AIEmptyState(symbol: "sparkle", title: "No AI tools found yet",
                                  detail: "Claude Code, Codex, Gemini CLI and Grok CLI show up here by themselves. API accounts: Settings › AI Usage.")
+                } else if let id = openSession {
+                    AISessionDetailView(sessionID: id, compact: vm.isCameraExpanded) {
+                        withAnimation(.smooth(duration: 0.25)) { openSession = nil }
+                    }
+                    .id(id)
+                    .transition(.opacity)
                 } else {
                     header
                     switch mode {
-                    case .overview: AIOverview(usage: focused, agents: store.snapshot.agents, compact: vm.isCameraExpanded)
-                    case .tasks: AITaskList(tasks: store.snapshot.tasks.filter { $0.provider == focused.provider }, rows: 4)
+                    case .overview: AIOverview(usage: focused, agents: store.snapshot.agents, recent: recentSessions,
+                                               compact: vm.isCameraExpanded, open: open)
+                    case .tasks: AISessionList(sessions: store.snapshot.sessions.filter { $0.provider == focused.provider },
+                                               agents: store.snapshot.agents, open: open)
                     case .log: AIRequestLogList(log: store.snapshot.log.filter { $0.provider == focused.provider },
                                                 sessions: store.snapshot.sessions, rows: 4)
                     }
@@ -52,6 +64,11 @@ struct AITabView: View {
                 AISideButton(symbol: "arrow.clockwise", active: !store.fetchingLive.isEmpty, help: "Refresh now") {
                     store.refresh()
                 }
+                AISideButton(symbol: hide ? "eye.slash" : "eye", active: hide,
+                             help: hide ? "Show prompts, commands and session names" : "Hide prompts, commands and session names (screen sharing)") {
+                    hide.toggle()
+                }
+                .accessibilityIdentifier("ai.hide-details")
                 Spacer(minLength: 0)
             }
             .frame(width: 24)
@@ -60,6 +77,17 @@ struct AITabView: View {
         .padding(.top, 2)
         .onAppear { store.attach(.tab) }
         .onDisappear { store.detach(.tab) }
+    }
+
+    private func open(_ id: String) {
+        withAnimation(.smooth(duration: 0.25)) { openSession = id }
+    }
+
+    /// Sessions that ended in the last two days (running ones are listed as agents above them).
+    private var recentSessions: [AISessionRecord] {
+        let running = Set(store.snapshot.agents.compactMap(\.sessionID))
+        let since = Date().addingTimeInterval(-2 * 86_400)
+        return Array(store.snapshot.sessions.lazy.filter { !running.contains($0.id) && $0.end >= since }.prefix(12))
     }
 
     /// The provider the tab focuses on: your pick, else the one used most recently.
@@ -107,14 +135,16 @@ struct AITabView: View {
 private struct AIOverview: View {
     let usage: AIProviderUsage
     let agents: [AIAgent]
+    let recent: [AISessionRecord]
     let compact: Bool
+    let open: (String) -> Void
     @Default(.aiShowCosts) private var showCosts
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             AILimitsCard(usage: usage)
                 .frame(width: compact ? 190 : 206)
-            AIAgentsCard(agents: agents)
+            AISessionsCard(agents: agents, recent: recent, open: open)
                 .frame(maxWidth: .infinity)
             if !compact {
                 AITotalsCard(usage: usage, showCosts: showCosts)
@@ -290,41 +320,34 @@ enum AIConnect {
 
 // MARK: - Agents
 
-struct AIAgentsCard: View {
-    let agents: [AIAgent]
-
-    var body: some View {
-        AICard(padding: 6) {
-            if agents.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("No agents running").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
-                    Text("Claude Code, Codex, Gemini and Grok sessions appear here while they run — with what they're doing.")
-                        .font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.45)).fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(agents) { agent in AIAgentRow(agent: agent) }
-                    }
-                }
-            }
-        }
-    }
-}
-
 struct AIAgentRow: View {
     let agent: AIAgent
     var large = false
+    /// Tapping the row shows the session (the island's AI tab).
+    var onOpen: (() -> Void)?
     @Default(.aiHideDetails) private var hide
+    @State private var hovering = false
 
     var body: some View {
+        if let onOpen {
+            Button(action: onOpen) { row }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .help("Show this session")
+                .accessibilityIdentifier("ai.agent.\(agent.sessionID ?? agent.id)")
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         HStack(alignment: .top, spacing: 6) {
             AIStatusDot(status: agent.status).padding(.top, 4)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(hide ? agent.provider.name : agent.title)
+                    Text(AISessionText.title(agent, hide: hide))
                         .font(.system(size: large ? 12.5 : 10.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    if let name = AISessionText.name(agent.name, hide: hide) { AINameTag(name: name, large: large) }
                     Spacer(minLength: 2)
                     TimelineView(.periodic(from: .now, by: agent.status == .working ? 1 : 30)) { context in
                         Text("\(agent.status.label) \(AIFormat.duration(context.date.timeIntervalSince(agent.statusSince)))")
@@ -343,6 +366,9 @@ struct AIAgentRow: View {
                     .font(.system(size: large ? 10.5 : 9)).foregroundStyle(agent.status == .needsYou ? .orange : .white.opacity(0.5)).lineLimit(1)
             }
         }
+        .padding(.horizontal, onOpen == nil ? 0 : 2).padding(.vertical, onOpen == nil ? 0 : 1)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(hovering ? 0.07 : 0)))
+        .contentShape(Rectangle())
     }
 
     private var detail: String {
@@ -425,47 +451,7 @@ struct AISparkline: View {
     }
 }
 
-// MARK: - Tasks & log (island lists)
-
-struct AITaskList: View {
-    let tasks: [AITaskRecord]
-    let rows: Int
-    @Default(.aiShowCosts) private var showCosts
-    @Default(.aiHideDetails) private var hide
-
-    var body: some View {
-        AICard(padding: 6) {
-            if tasks.isEmpty {
-                Text("No tasks yet — every prompt you give an agent shows up here with what it cost.")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 3) {
-                        ForEach(tasks.prefix(60)) { task in
-                            HStack(spacing: 6) {
-                                Text(hide ? "Prompt hidden" : task.prompt)
-                                    .font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(stats(task)).font(.system(size: 9, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.55))
-                                    .lineLimit(1).fixedSize()
-                            }
-                            .frame(height: 16)
-                            .help(hide ? "" : "\(task.prompt)\n\(task.project) · \(AIFormat.clock(task.start)) · \(task.totals.requests) calls\(task.subagentCalls > 0 ? " (\(task.subagentCalls) by subagents)" : "") · \(task.models.map(AIFormat.model).joined(separator: ", "))")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func stats(_ t: AITaskRecord) -> String {
-        var parts = [AIFormat.duration(t.duration), "\(AIFormat.tokens(t.totals.tokens.total)) tok"]
-        if showCosts && t.totals.cost > 0 { parts.append("≈\(AIFormat.cost(t.totals.cost))") }
-        parts.append(AIFormat.ago(t.start))
-        return parts.joined(separator: " · ")
-    }
-}
+// MARK: - Log (island list)
 
 struct AIRequestLogList: View {
     let log: [AIRequestRecord]

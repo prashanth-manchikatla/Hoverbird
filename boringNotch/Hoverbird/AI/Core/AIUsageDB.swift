@@ -23,6 +23,8 @@ final class AIUsageDB {
     var titles: [String: String] = [:]
     /// The agent's own cost figure for a session (Claude Code's cost-state), by session id.
     var reportedCosts: [String: Double] = [:]
+    /// Session names seen while the sessions ran (Claude Code's "downloads-0f"), by session id.
+    var names: [String: String] = [:]
 
     func touchSession(_ provider: AIProvider, id: String, time: Date, cwd: String? = nil,
                       branch: String? = nil, host: String? = nil, title: String? = nil) {
@@ -55,6 +57,7 @@ final class AIUsageDB {
         tasks = tasks.filter { $0.value.start >= cutoff }
         sessions = sessions.filter { $0.value.end >= cutoff }
         activity = activity.filter { $0.value.time >= cutoff }
+        names = names.filter { sessions[$0.key] != nil }
     }
 }
 

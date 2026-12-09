@@ -157,6 +157,8 @@ struct AISessionRecord: Identifiable, Sendable {
     let id: String
     var provider: AIProvider
     var title: String?
+    /// The session's own name while it runs (Claude Code's "downloads-0f"), remembered after it ends.
+    var name: String?
     var project: String
     var cwd: String
     var branch: String?
@@ -260,6 +262,8 @@ struct AIAgent: Identifiable, Equatable, Sendable {
     var project: String
     var cwd: String
     var host: String?              // "VS Code", "Terminal", "Desktop"
+    /// The session's own name ("downloads-0f"), when the tool gives one.
+    var name: String?
     var status: AIAgentStatus
     /// Why it needs you ("permission", "input needed").
     var waitingFor: String?
@@ -341,4 +345,58 @@ struct AIUsageSnapshot: Sendable {
 
     func usage(for provider: AIProvider) -> AIProviderUsage? { providers.first { $0.provider == provider } }
     var detectedProviders: [AIProviderUsage] { providers.filter(\.detected) }
+}
+
+// MARK: - One session, in detail (the island's session view)
+
+/// Everything Hoverbird knows about one session: its totals, every prompt and call, and (Claude Code)
+/// what it did, read from its transcript when you open it.
+struct AISessionDetail: Sendable {
+    var session: AISessionRecord
+    var tasks: [AITaskRecord] = []        // oldest first
+    var calls: [AIRequestRecord] = []     // newest first
+    var byModel: [AIModelUsage] = []
+    /// Tokens over the session's span, oldest first (for a small chart).
+    var timeline: [Int] = []
+    /// This session's share of all tokens used today (0…1), when it ran today.
+    var shareOfToday: Double?
+    var lastActivity: AIActivity?
+    /// Limit states the provider wrote while this session ran ("rejected" = limit hit).
+    var limitHits = 0
+}
+
+/// What a session did, read from its transcript (Claude Code). Counts are over the whole session.
+struct AISessionInsight: Sendable, Equatable {
+    struct Count: Sendable, Equatable, Identifiable {
+        var name: String
+        var count: Int
+        var id: String { name }
+    }
+
+    struct Subagent: Sendable, Equatable, Identifiable {
+        var id: String
+        var type: String
+        var detail: String
+        var model: String?
+        var finished: Bool
+    }
+
+    var tools: [Count] = []             // most used first
+    var filesEdited: [Count] = []       // full paths, most edited first
+    var filesRead = 0
+    var commands: [String] = []         // newest first (Bash)
+    var webPages: [String] = []         // hosts fetched, newest first
+    var searches: [String] = []         // web searches, newest first
+    var subagents: [Subagent] = []
+    var toolErrors = 0
+    var apiErrors = 0
+    var interruptions = 0
+    var compactions = 0
+    var thinkingSeconds: TimeInterval = 0
+    var permissionMode: String?
+    var effort: String?
+    var version: String?
+    var lastPrompt: String?
+    var transcriptPath: String?
+    var transcriptBytes: UInt64 = 0
 }

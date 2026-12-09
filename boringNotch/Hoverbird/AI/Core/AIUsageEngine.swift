@@ -89,6 +89,14 @@ final class AIUsageEngine: @unchecked Sendable {
         }
     }
 
+    /// Everything about one session (the island's session view), delivered on the main queue.
+    func sessionDetail(_ id: String, completion: @escaping (AISessionDetail?) -> Void) {
+        queue.async { [self] in
+            let detail = AIUsageAggregator.detail(sessionID: id, db: db)
+            DispatchQueue.main.async { completion(detail) }
+        }
+    }
+
     // MARK: Ingest (queue)
 
     private func ingest(_ path: String, with ingestor: AILogIngestor) {

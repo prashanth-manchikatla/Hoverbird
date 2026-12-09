@@ -8,7 +8,7 @@ and each one is either essential to what you asked for or switched off until you
 
 | Feature | What it reads | Where results are kept |
 |---|---|---|
-| AI Usage | Logs your AI tools already write: `~/.claude`, `~/.codex`, `~/.gemini`, `~/.grok` | In memory only. Prompt text is shown in the app but never written anywhere by Hoverbird |
+| AI Usage | Logs your AI tools already write: `~/.claude`, `~/.codex`, `~/.gemini`, `~/.grok`; the names of running Claude Code sessions (`~/.claude/sessions`); when you open one session in the island, that session's Claude Code log, for its tools, files, commands and pages | In memory only (one session's details are dropped when you close it). Prompt text is shown in the app but never written anywhere by Hoverbird |
 | Which section the island opens to | What you did last: a new clipboard item, media starting, an AI agent starting work, the app you switch to (its bundle id), a screenshot or download, the tab you pick | In memory only: the last few actions and when, never what you copied |
 | Notes | — | `~/Library/Application Support/Hoverbird/notes.json` (owner-only) |
 | Clipboard history | The clipboard (skipping password managers, concealed items and the one-time codes Hoverbird copies) | `Application Support/Hoverbird/clipboard.json` and its images (owner-only) |
@@ -22,7 +22,8 @@ and each one is either essential to what you asked for or switched off until you
 | Camera & screen capture | Only while you use them | Your capture folder |
 | Diagnostics *(when you export them)* | Menu-bar extras and Notification Center's structure, through Accessibility | `Application Support/Hoverbird/diagnostics.txt` (owner-only), with your name, this Mac's name, your Wi-Fi network and devices, e-mail addresses, phone numbers and long numbers masked, and no notification text |
 
-**Privacy mode** for screen sharing: *Settings › AI Usage › Hide prompts, commands and project names*.
+**Privacy mode** for screen sharing: the eye button in the island's AI tab, or *Settings › AI Usage › Hide
+prompts, commands and project names* (also hides file and session names; the numbers stay).
 Hoverbird can also hide all its windows from screenshots and screen sharing (*Settings › Island*). With
 *Show on lock screen* on, the island shows only what's playing, timers and charging while your Mac is locked.
 
