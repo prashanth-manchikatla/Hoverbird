@@ -7,6 +7,7 @@
 //  the pointer touched the top of the screen — and the same reveal never pulls the mini player back.
 //
 
+import AppKit
 import Foundation
 @testable import Hoverbird
 
@@ -51,5 +52,34 @@ let theaterFocusTests = TestSuite("TheaterFocus", [
         expect(!CinemaTheater.isSourceReturn(pointerAtTop: true, appAlreadyOnScreen: true, secondsSinceSpaceChange: 30))
         expect(!CinemaTheater.isSourceReturn(pointerAtTop: true, appAlreadyOnScreen: true,
                                              secondsSinceSpaceChange: Date().timeIntervalSince(.distantPast)))
+    },
+    test("the Exit / Minimize buttons can only be clicked while you can see them") {
+        // The rule: showing, and for a moment already (not the very click that brought them back).
+        expect(!TheaterControlBar.acceptsClicks(shown: false, shownFor: 10))
+        expect(!TheaterControlBar.acceptsClicks(shown: true, shownFor: 0.05))
+        expect(TheaterControlBar.acceptsClicks(shown: true, shownFor: 0.3))
+        // The real bar starts faded out: a click on Exit's spot goes to the page instead.
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+        let bar = TheaterControlBar()
+        host.addSubview(bar)
+        bar.frame = NSRect(x: 16, y: 20, width: bar.barWidth, height: 30)
+        bar.needsLayout = true
+        bar.layoutSubtreeIfNeeded()
+        let onExit = NSPoint(x: bar.frame.minX + bar.exitButton.frame.midX, y: bar.frame.midY)
+        expect(!bar.isShown)
+        expect(bar.isHidden)
+        expect(bar.hitTest(onExit) == nil)
+        // Movement (or a key) brings them back; the same instant still isn't a click on them.
+        bar.wake()
+        expect(bar.isShown)
+        expect(!bar.isHidden)
+        expect(bar.hitTest(onExit) == nil)
+        try await Task.sleep(for: .milliseconds(300))
+        expect(bar.hitTest(onExit) === bar.exitButton)
+        // Faded away again: nothing to click.
+        bar.hideNow(animated: false)
+        expect(!bar.isShown)
+        expect(bar.isHidden)
+        expect(bar.hitTest(onExit) == nil)
     },
 ])

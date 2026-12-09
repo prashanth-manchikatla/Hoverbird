@@ -103,8 +103,11 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var resumeSeekedAt = Date.distantPast
     /// The sign-in tip was shown for this page.
     private var notedSignIn: String?
-    /// The way out, always: shown beside the notch when the Theater opens and when the pointer moves.
+    /// The way out (Exit / Minimize) beside the notch: shown when the Theater opens and whenever you move
+    /// the pointer, use the trackpad or press a key; it fades away while you watch.
     private var controlBar: TheaterControlBar?
+    /// Movement, trackpad gestures, clicks and keys that bring the Exit / Minimize buttons back.
+    private var activityMonitor: Any?
     private var lastEscape = Date.distantPast
     /// What you opened (Netflix's "Who's watching?" can send you Home instead).
     private var intendedURL: URL?
@@ -309,7 +312,7 @@ final class CinemaTheater: NSObject, ObservableObject {
         bar.onExit = { CinemaTheater.shared.close() }
         bar.onMinimize = { CinemaTheater.shared.minimizeToPiP() }
         container.addSubview(bar)
-        container.onMouseMove = { CinemaTheater.shared.controlBar?.setBright(true) }
+        container.onMouseMove = { CinemaTheater.shared.controlBar?.wake() }
         window.contentView = container
         controlBar = bar
         self.window = window
@@ -333,9 +336,11 @@ final class CinemaTheater: NSObject, ObservableObject {
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let activityMonitor { NSEvent.removeMonitor(activityMonitor) }
         globalKeyMonitor = nil
         globalClickMonitor = nil
         clickMonitor = nil
+        activityMonitor = nil
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         if let sourceReturnObserver { NSWorkspace.shared.notificationCenter.removeObserver(sourceReturnObserver) }
@@ -1066,10 +1071,26 @@ final class CinemaTheater: NSObject, ObservableObject {
     func placeControlBar() {
         guard isOpen, let controlBar, let container, let screen = window?.screen ?? NSScreen.main else { return }
         controlBar.place(on: screen, in: container)
-        controlBar.setBright(true)
+        // Shown for a few seconds as the full screen appears, so you see where the way out is.
+        controlBar.wake()
     }
 
     private func installMonitors() {
+        // The Exit / Minimize buttons come back whenever you do something in the full Theater: move
+        // the pointer, click, scroll or gesture on the trackpad, press any key (modifiers included).
+        // They fade away again after a few seconds of just watching (TheaterControlBar).
+        activityMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .leftMouseDown, .rightMouseDown, .otherMouseDown,
+            .scrollWheel, .magnify, .rotate, .swipe, .smartMagnify,
+            .keyDown, .flagsChanged,
+        ]) { event in
+            MainActor.assumeIsolated {
+                let theater = CinemaTheater.shared
+                if theater.isOpen, !theater.isPiP { theater.controlBar?.wake() }
+            }
+            return event
+        }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let code = event.keyCode
             let command = event.modifierFlags.contains(.command)
@@ -1077,6 +1098,9 @@ final class CinemaTheater: NSObject, ObservableObject {
             let character = event.charactersIgnoringModifiers?.lowercased()
             let windowNumber = event.windowNumber
             let handled: Bool = MainActor.assumeIsolated {
+                // Any key shows the way out, even one the Theater handles itself (whichever monitor
+                // sees the key first).
+                if let self, self.isOpen, !self.isPiP { self.controlBar?.wake() }
                 guard let self, let window = self.window, self.routesKeys(windowNumber: windowNumber, theater: window) else { return false }
                 // A: the next picture mode, like VLC (only while a video is on and you aren't typing).
                 if plain, character == "a", self.pageHasVideo, !self.pageTyping {
@@ -1088,14 +1112,17 @@ final class CinemaTheater: NSObject, ObservableObject {
             return handled ? nil : event
         }
         // Esc from anywhere: macOS can hand the keyboard to another app while the Theater still
-        // covers the screen — then your Esc went to an app you couldn't see and you were stuck.
+        // covers the screen — then your Esc went to an app you couldn't see and you were stuck. Any
+        // key there also shows the Exit / Minimize buttons. (Nothing about the key is kept.)
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
-            guard event.keyCode == 53 else { return }
+            let isEscape = event.keyCode == 53
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
+                guard theater.isOpen, !theater.isPiP, theater.isInFront() else { return }
+                theater.controlBar?.wake()
                 // Full screen with the keyboard stolen by another app: Esc drops to the small
                 // window (desktop visible — never stuck). The small window handles its own Esc.
-                if theater.isOpen, !theater.isPiP, theater.isInFront() { theater.minimizeToPiP() }
+                if isEscape { theater.minimizeToPiP() }
             }
         }
         // Your real clicks in the Theater (TheaterPolicy: only they may send a link to your browser).
@@ -1108,12 +1135,14 @@ final class CinemaTheater: NSObject, ObservableObject {
             return event
         }
         // While another app has the keyboard, macOS hands clicks in the top strip to that app's
-        // menu bar (even under the Theater): catch a click on the Exit / Minimize bar there too.
+        // menu bar (even under the Theater): catch a click on the Exit / Minimize bar there too —
+        // only while the buttons show (a click where they faded away doesn't close anything).
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { _ in
             let location = NSEvent.mouseLocation
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                guard theater.isOpen, !theater.isPiP, let window = theater.window, let bar = theater.controlBar, theater.isInFront() else { return }
+                guard theater.isOpen, !theater.isPiP, let window = theater.window, let bar = theater.controlBar,
+                      bar.acceptsClicks, theater.isInFront() else { return }
                 func screenRect(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
                 if screenRect(bar.exitButton).contains(location) { theater.close() }
                 else if screenRect(bar.minimizeButton).contains(location) { theater.minimizeToPiP() }
@@ -1738,24 +1767,102 @@ final class TheaterContainer: NSView {
     }
 }
 
-/// The two always-there choices in the top-left corner while the full Theater plays (in the strip
-/// beside the notch, clear of the island): Exit the Theater, or Minimize it to the mini player. It
-/// stays visible — dimmed while you watch, bright when you point at it — so the way out is never
-/// hidden.
+/// The two choices in the top-left corner while the full Theater plays (in the strip beside the notch,
+/// clear of the island): Exit the Theater, or Minimize it to the mini player. Like a video player's
+/// controls they show whenever you do something — move the pointer, scroll or swipe on the trackpad,
+/// press a key — and fade away after a few seconds of just watching; they stay while the pointer is on
+/// them. So the way out is one movement away, and Esc leaves whether they show or not.
 final class TheaterControlBar: NSView {
     var onExit: (() -> Void)?
     var onMinimize: (() -> Void)?
     let exitButton = TheaterBarButton(symbol: "xmark", title: "Exit")
     let minimizeButton = TheaterBarButton(symbol: "pip.enter", title: "Minimize")
     private let gap: CGFloat = 8
+    /// Seconds without any movement or key before the buttons fade away.
+    static let hideDelay: TimeInterval = 3
+    /// The buttons are showing (or fading in).
+    private(set) var isShown = false
+    private var shownAt = Date.distantPast
+    private var hideWork: DispatchWorkItem?
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 30))
         addSubview(exitButton)
         addSubview(minimizeButton)
-        alphaValue = 0.5
+        alphaValue = 0
+        isHidden = true
         exitButton.onClick = { [weak self] in self?.onExit?() }
         minimizeButton.onClick = { [weak self] in self?.onMinimize?() }
+    }
+
+    /// You did something: show the buttons and start the countdown to fading them away again.
+    func wake() {
+        if !isShown {
+            isShown = true
+            shownAt = Date()
+            isHidden = false
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                animator().alphaValue = 1
+            }
+        }
+        scheduleHide(after: Self.hideDelay)
+    }
+
+    /// Fade the buttons away now.
+    func hideNow(animated: Bool = true) {
+        hideWork?.cancel()
+        hideWork = nil
+        guard isShown else { return }
+        isShown = false
+        guard animated else {
+            alphaValue = 0
+            isHidden = true
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.4
+            animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                // Shown again while it faded: leave it showing.
+                if let self, !self.isShown { self.isHidden = true }
+            }
+        })
+    }
+
+    /// A click only counts on buttons you can see: never on the faded-out bar, and not in the first
+    /// moment after it came back — a click can't be aimed at a button that wasn't there.
+    var acceptsClicks: Bool { Self.acceptsClicks(shown: isShown, shownFor: Date().timeIntervalSince(shownAt)) }
+
+    /// The rule on its own (TheaterFocusTests).
+    nonisolated static func acceptsClicks(shown: Bool, shownFor: TimeInterval) -> Bool {
+        shown && shownFor >= 0.25
+    }
+
+    private func scheduleHide(after delay: TimeInterval) {
+        hideWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.hideUnlessPointedAt() }
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Never fade away from under the pointer — you're about to click.
+    private func hideUnlessPointedAt() {
+        guard isShown else { return }
+        if pointerIsOnBar {
+            scheduleHide(after: 1)
+        } else {
+            hideNow()
+        }
+    }
+
+    private var pointerIsOnBar: Bool {
+        guard let window, !isHidden else { return false }
+        let onScreen = window.convertToScreen(convert(bounds, to: nil)).insetBy(dx: -6, dy: -6)
+        return onScreen.contains(NSEvent.mouseLocation)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -1776,19 +1883,13 @@ final class TheaterControlBar: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
-    override func mouseEntered(with event: NSEvent) { setBright(true) }
-    override func mouseExited(with event: NSEvent) { setBright(false) }
+    override func mouseEntered(with event: NSEvent) { wake() }
+    override func mouseExited(with event: NSEvent) { scheduleHide(after: Self.hideDelay) }
 
-    /// Brighten (a pointer is near) and never fade below "clearly visible".
-    func setBright(_ bright: Bool) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
-            animator().alphaValue = bright ? 1 : 0.5
-        }
-    }
-
-    /// Only the two buttons are clickable; the gap between them lets clicks through to the page.
+    /// Only the two buttons are clickable, and only while you can see them; the gap between them (and
+    /// the faded-out bar) lets clicks through to the page.
     override func hitTest(_ point: NSPoint) -> NSView? {
+        guard acceptsClicks else { return nil }
         let local = convert(point, from: superview)
         for button in [exitButton, minimizeButton] where button.frame.contains(local) { return button }
         return nil

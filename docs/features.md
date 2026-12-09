@@ -90,7 +90,8 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   where a site would forget you at quit (Settings › Cinema can sign you out) — JioHotstar by scanning its QR
   code with your iPhone, no OTP; Netflix's "Who's watching?" is answered with your profile; the Theater never
   asks for your Mac's password. Leave with Esc (it works
-  even when another app has the keyboard), the Leave Theater button in the top-left corner, or the
+  even when another app has the keyboard), the Exit and Minimize buttons in the top-left corner (they fade
+  away while you watch and come back when you move the pointer, use the trackpad or press a key), or the
   island; A changes the picture, and a note under the notch says what it trims.
 - **Picture-in-picture (the mini player):** leave the full-screen Theater (Esc or the Minimize button), or just
   switch to another app or swipe to another Space, and the film keeps playing in a small window that floats over

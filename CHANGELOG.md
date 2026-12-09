@@ -54,6 +54,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   on the macOS icon shape. The menu bar glyph is the same hummingbird. The icon's source is now an SVG
   (`Resources/Icon/AppIcon.svg`) built by `Scripts/make_icons.sh`.
 - New README banner and social preview in the Midnight Glass style.
+- Cinema: the Exit and Minimize buttons in the full-screen Theater fade away after a few seconds of watching,
+  like a video player's controls, and come back as soon as you move the pointer, scroll or swipe on the
+  trackpad, or press a key. They stay while the pointer is on them, a click where they faded away doesn't
+  close anything, and Esc still leaves at any time.
 
 ### Fixed
 
