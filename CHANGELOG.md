@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Slack messages in the island, even while Slack for Mac is closed:** when an app is on both your iPhone and
+  this Mac, macOS shows its notifications only from the Mac app — so while Slack for Mac was closed, no Slack
+  message reached the Mac at all, not even the ones your iPhone got. Hoverbird now keeps Slack running in the
+  background, hidden (Slack's own `--startup` mode), and opens it again, hidden, 20 seconds after it quits (at
+  most three times in ten minutes; never while the Mac shuts down). Teams, WhatsApp, Discord, Telegram, Signal
+  and Messenger can be kept open the same way. *Settings › iPhone & Notifications › Chat apps*. Slack's own
+  notifications must be allowed in System Settings › Notifications › Slack.
 - **The island opens to what you were just doing:** hover it after copying something and it opens Clipboard;
   while media plays, or right after you switch to the app that's playing, Home; while an AI agent works on your
   prompt, or when you switch to the app it runs in (VS Code, Cursor, a terminal, Claude, ChatGPT), AI Usage; after

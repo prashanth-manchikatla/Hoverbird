@@ -24,6 +24,7 @@ enum HoverbirdBootstrap {
         _ = IslandInteractionLock.shared
         _ = ClipboardManager.shared
         _ = NotificationMirror.shared
+        NotificationKeepAlive.shared.start() // Slack etc. kept open (hidden) so their messages arrive
         _ = IPhoneLiveActivityMirror.shared
         _ = OrderTracker.shared
         UpcomingEventMonitor.shared.evaluate()
