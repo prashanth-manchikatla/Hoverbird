@@ -110,6 +110,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Open** on a notification in the island did nothing for Slack (and any app whose notifications Notification
+  Center groups): Hoverbird pressed the group — which only expands it — and took that as opened. It now expands
+  the group, opens that exact notification (Slack goes to the message), and makes sure the app comes to the
+  front, unhiding it if it runs in the background. Notification Center no longer pops back open over the app
+  afterwards.
 - Some Netflix titles showed the plain Netflix tile on the island instead of their poster — in the Theater and
   in a browser or web app alike: Hoverbird stopped reading the title's public page as soon as the words
   "og:image" and "og:title" had arrived, which for some titles was in the middle of the picture's tag, so the
