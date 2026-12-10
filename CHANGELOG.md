@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-10
+
 ### Added
 
 - **Slack messages in the island, even while Slack for Mac is closed:** when an app is on both your iPhone and
@@ -285,5 +287,6 @@ into an iPhone-style Dynamic Island for the MacBook notch.
 
 - boring.notch's Sparkle updater, XPC helper and Xcode project (Hoverbird builds with `Scripts/build.sh`).
 
-[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.0-beta.1...HEAD
+[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0
 [1.0.0-beta.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0-beta.1
