@@ -78,49 +78,176 @@ jobs:
           HB_VERSION: ${{ steps.version.outputs.version }}
         run: ./Scripts/build.sh
 
+      - name: Keep the app for the Sign job
+        run: |
+          mkdir -p unsigned
+          ditto -c -k --sequesterRsrc --keepParent build/Hoverbird.app unsigned/Hoverbird.app.zip
+          cp Resources/Hoverbird.entitlements unsigned/Hoverbird.entitlements
+
+      - name: Upload the unsigned app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: unsigned/
+          retention-days: 1
+          if-no-files-found: error
+
+  # Signs the app with Hoverbird's release key, so macOS keeps people's permissions across updates and
+  # Update Now / install.sh can tell a real release from anything else (.github/release_certificates).
+  # The key is only ever here: this job checks out nothing and runs none of the repository's code —
+  # only Apple's security and codesign — so no change to the repository can read it.
+  sign:
+    name: Sign
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 15
+    environment: release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: unsigned
+
+      - name: Sign with the release key
+        env:
+          P12: ${{ secrets.RELEASE_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.RELEASE_SIGNING_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$P12" || -z "$P12_PASSWORD" ]]; then
+            echo "::error::The release environment has no RELEASE_SIGNING_P12 / RELEASE_SIGNING_P12_PASSWORD secrets (docs/releasing.md › Release signing key)"
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/release-signing"
+          mkdir -p "$WORK" && chmod 700 "$WORK"
+          KEYCHAIN="$WORK/release.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          # The keychain search list as it was (codesign needs the signing keychain on it for a moment).
+          OTHERS=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"; line="${line#\"}"; line="${line%\"}"
+            [[ -n "$line" ]] && OTHERS+=("$line")
+          done < <(security list-keychains -d user)
+          cleanup() {
+            security list-keychains -d user -s "${OTHERS[@]}" || true
+            security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+            rm -rf "$WORK"
+          }
+          trap cleanup EXIT
+          printf '%s' "$P12" | base64 --decode > "$WORK/release.p12"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security import "$WORK/release.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm -f "$WORK/release.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+          # The certificate is self-signed and not trusted on this runner (nor on anyone's Mac): codesign
+          # signs with it anyway, and macOS ties permissions to its hash, not to trust.
+          IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/"Hoverbird Release Signing"/ {print $2; exit}')"
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::RELEASE_SIGNING_P12 has no 'Hoverbird Release Signing' identity"
+            exit 1
+          fi
+          # codesign finds identities only in keychains on the search list.
+          security list-keychains -d user -s "$KEYCHAIN" "${OTHERS[@]}"
+
+          mkdir -p signed
+          ditto -x -k unsigned/Hoverbird.app.zip signed
+          APP=signed/Hoverbird.app
+          # The same two signatures as Scripts/lib/signing.sh (codesign_bundle), with the release identity:
+          # the framework, then the app with the hardened runtime and its entitlements.
+          codesign --force --timestamp=none --options runtime --sign "$IDENTITY" --keychain "$KEYCHAIN" \
+            "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+          codesign --force --timestamp=none --options runtime --entitlements unsigned/Hoverbird.entitlements \
+            --sign "$IDENTITY" --keychain "$KEYCHAIN" --identifier app.hoverbird.mac "$APP"
+          security list-keychains -d user -s "${OTHERS[@]}"
+          codesign --verify --strict --deep "$APP"
+          codesign -d -r- "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" signed/Hoverbird.app.zip
+          rm -rf "$APP"
+
+      - name: Upload the signed app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: signed/Hoverbird.app.zip
+          retention-days: 1
+          if-no-files-found: error
+
+  # The zip (for updates and install.sh), the disk image (for first installs), checksums, the SBOM and the
+  # release notes. No secrets here.
+  package:
+    name: Package
+    needs: [build, sign]
+    runs-on: macos-26
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+
       - name: Package
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent build/Hoverbird.app "dist/Hoverbird-$VERSION.zip"
-          (cd dist && shasum -a 256 "Hoverbird-$VERSION.zip" > "Hoverbird-$VERSION.zip.sha256")
+          ditto -x -k signed/Hoverbird.app.zip signed
+          ./Scripts/package-release.sh signed/Hoverbird.app "$VERSION" dist
           python3 Scripts/sbom.py --version "$VERSION" --artifact "dist/Hoverbird-$VERSION.zip" \
             --out "dist/Hoverbird-$VERSION.spdx.json"
 
       - name: Release notes
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
           awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {found=1; next} found && (/^## \[/ || /^\[[^]]+\]: /) {exit} found' CHANGELOG.md > dist/notes.md
           if [[ ! -s dist/notes.md ]]; then
             echo "::warning::CHANGELOG.md has no section for $VERSION"
           fi
-          SHA256="$(cut -d' ' -f1 "dist/Hoverbird-$VERSION.zip.sha256")"
+          ZIP_SHA256="$(cut -d' ' -f1 "dist/Hoverbird-$VERSION.zip.sha256")"
+          DMG_SHA256="$(cut -d' ' -f1 "dist/Hoverbird-$VERSION.dmg.sha256")"
           cat >> dist/notes.md <<'NOTES'
 
           ---
 
           ### Install
 
-          1. Download **Hoverbird-*.zip** below, unzip it and move **Hoverbird.app** to **Applications**.
-          2. Open it. macOS can't verify the developer yet, so go to **System Settings › Privacy & Security** and click **Open Anyway** (once).
-          3. Grant the permissions for the features you want — see the [README](https://github.com/prashanth-manchikatla/Hoverbird#permissions).
+          **Already using Hoverbird?** It updates itself: *What's New* in the island or *Settings › About › Updates* › **Update Now**.
+
+          **New, or reinstalling:**
+
+          - **One command** — paste into Terminal; it downloads this release, checks it and opens Hoverbird:
+
+            ```bash
+            curl -fsSL https://github.com/@REPO@/releases/latest/download/install.sh | bash
+            ```
+
+          - **Or the disk image** — download **Hoverbird-@VERSION@.dmg** below, open it and drag **Hoverbird** onto **Applications**. The first time you open it, macOS says it can't check the developer (Hoverbird isn't notarized by Apple yet): go to **System Settings › Privacy & Security** and click **Open Anyway** (once).
+
+          Then grant the permissions for the features you want — see the [README](https://github.com/@REPO@#permissions). Updates keep them.
 
           ### Verify the download
 
-          SHA-256 of `Hoverbird-@VERSION@.zip`:
+          | File | SHA-256 |
+          |---|---|
+          | `Hoverbird-@VERSION@.zip` | `@ZIP_SHA256@` |
+          | `Hoverbird-@VERSION@.dmg` | `@DMG_SHA256@` |
 
-          ```
-          @SHA256@
-          ```
-
-          - Check the checksum: `shasum -a 256 -c Hoverbird-@VERSION@.zip.sha256`
-          - Check that this repository's release workflow built it, from the tagged commit: `gh attestation verify Hoverbird-@VERSION@.zip -R @REPO@`
+          - Check a checksum: `shasum -a 256 -c Hoverbird-@VERSION@.dmg.sha256`
+          - Check that this repository's release workflow built it, from the tagged commit: `gh attestation verify Hoverbird-@VERSION@.dmg -R @REPO@`
+          - Check that it's signed with Hoverbird's release key: `codesign -dr- /Applications/Hoverbird.app` shows `certificate root = H"…"` with a hash from [`.github/release_certificates`](https://github.com/@REPO@/blob/main/.github/release_certificates)
           - What's inside: `Hoverbird-@VERSION@.spdx.json` (an SPDX software bill of materials, also attested)
           NOTES
-          sed -i '' -e "s|@VERSION@|$VERSION|g" -e "s|@SHA256@|$SHA256|g" -e "s|@REPO@|$REPO|g" dist/notes.md
+          sed -i '' -e "s|@VERSION@|$VERSION|g" -e "s|@ZIP_SHA256@|$ZIP_SHA256|g" -e "s|@DMG_SHA256@|$DMG_SHA256|g" \
+            -e "s|@REPO@|$REPO|g" dist/notes.md
 
       - name: Upload the release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,7 +259,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [build, package]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -149,7 +276,10 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/Hoverbird-${{ needs.build.outputs.version }}.zip
+          subject-path: |
+            dist/Hoverbird-${{ needs.build.outputs.version }}.zip
+            dist/Hoverbird-${{ needs.build.outputs.version }}.dmg
+            dist/install.sh
 
       - name: Attest the SBOM
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -180,5 +310,7 @@ jobs:
               --notes-file dist/notes.md --prerelease="$PRERELEASE"
           fi
           gh release upload "$TAG" --repo "$REPO" --clobber \
-            "dist/Hoverbird-$VERSION.zip" "dist/Hoverbird-$VERSION.zip.sha256" "dist/Hoverbird-$VERSION.spdx.json"
+            "dist/Hoverbird-$VERSION.zip" "dist/Hoverbird-$VERSION.zip.sha256" \
+            "dist/Hoverbird-$VERSION.dmg" "dist/Hoverbird-$VERSION.dmg.sha256" \
+            "dist/install.sh" "dist/Hoverbird-$VERSION.spdx.json"
           gh release edit "$TAG" --repo "$REPO" --draft=false

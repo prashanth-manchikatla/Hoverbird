@@ -97,7 +97,8 @@ update removes one, the mini player still works but slides with the Space instea
 ## Releases and the supply chain
 
 - Releases are built by GitHub Actions from a signed tag on `main`, after the checks and tests. The
-  build job can't write to the repository; the publish job doesn't run the repository's code. Each zip
+  build job can't write to the repository; the sign job holds the release key and runs none of the
+  repository's code; the publish job doesn't run it either. Each zip
   gets a build-provenance attestation and an SBOM, and releases can't be changed once published.
   [Verify a download](../README.md#verify-a-download) with `gh attestation verify`.
 - Every GitHub Action is pinned to a full commit SHA, only GitHub's own actions plus one reviewed
@@ -107,10 +108,38 @@ update removes one, the mini player still works but slides with the Space instea
   workflow reports newer upstream releases and GitHub security advisories. The prebuilt MediaRemote
   adapter files are pinned by SHA-256 (`mediaremote-adapter/SOURCE.md`).
 
+### Installing and updating
+
+Every release is signed with Hoverbird's release key ([docs/releasing.md › Release signing key](releasing.md#release-signing-key));
+the certificate hashes it may use are in `.github/release_certificates`, and every Hoverbird carries a copy.
+
+- **The one-line installer** (`Scripts/install.sh`, attached to each release) downloads the release's zip
+  over HTTPS from `github.com`, checks it against the SHA-256 the release lists, and installs it only if
+  the app is Hoverbird, the version asked for, signed with a listed certificate (`codesign --verify -R`).
+  Files curl downloads aren't quarantined, so Gatekeeper doesn't check the first launch — these checks
+  take its place. It uses only Apple's tools.
+- **Update Now on a copy from a release** downloads the next release's zip and its checksum — only from
+  links that are exactly this repository's release files for that tag — and installs it only after the
+  same checks, against the certificate list inside the copy that's running (never the downloaded one).
+  macOS ties the permissions to that certificate, so they carry over.
+- **Update Now on a build of your own** builds the release from source instead, so it stays signed with
+  your identity: the source comes from `github.com` with git into `~/Library/Caches/app.hoverbird.build/update/`
+  (never a folder of yours), only from an annotated tag **signed by a key in the `allowed_signers` file of
+  the copy you're running**, and the result must say it's that version, from that commit, with a valid
+  signature. On a Mac without a local identity the first update creates one (`Scripts/setup-signing.sh`;
+  macOS asks for your password to trust the certificate), with its password in
+  `~/Library/Application Support/Hoverbird/Signing/` (owner-only).
+- Either way, git, the build scripts, `ditto` and `codesign` run directly with argument lists (no shell
+  command line), with a fixed `PATH` and none of your git configuration, and the old app is replaced only
+  when nothing would be cut off (a recording, the Theater). What the tools print goes to `update.log`;
+  *Settings › About › Updates › Remove* deletes downloaded files.
+
 ## Known limitations
 
 - **Not notarized.** Hoverbird isn't signed with an Apple Developer ID yet, so macOS can't vouch for it
-  (hence *Open Anyway*), and ad-hoc release builds may lose permissions after an update.
+  (hence *Open Anyway* for the disk image). Releases are signed with Hoverbird's own release key, which
+  keeps permissions across updates — but whoever holds that key can sign code macOS treats as Hoverbird,
+  so it lives only in the release environment's secrets and an offline backup.
 - **Other apps can read your files** (see above).
 - **Live limits** use the sign-ins the CLI tools keep, against the same usage endpoints the tools
   themselves call. They're read-only and never stored, but may stop working when a provider changes them.

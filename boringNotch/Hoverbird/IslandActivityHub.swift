@@ -62,6 +62,8 @@ enum IslandCompactActivity: Equatable {
     case banner(IslandBanner)
     /// "Watch in the Theater?" — a streaming title just started (CinemaSuggestion).
     case theaterSuggestion(TheaterSuggestion)
+    /// "Hoverbird 1.2.0 is available" (UpdateChecker). Payload: the version.
+    case updateOffer(String)
     case timer
     case order(UUID)
     case iPhoneActivity(String)
@@ -121,6 +123,7 @@ final class IslandActivityHub: ObservableObject {
             MicCameraMonitor.shared.$isMuted.map { _ in () }.eraseToAnyPublisher(),
             MicCameraMonitor.shared.$micInUse.map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.micMutedIndicator).map { _ in () }.eraseToAnyPublisher(),
+            UpdateChecker.shared.$offer.map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(sources)
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
@@ -213,6 +216,7 @@ final class IslandActivityHub: ObservableObject {
         if let pill { live.append(.pill(pill)) }
         if let banner { live.append(.banner(banner)) }
         if let offer = CinemaSuggestion.shared.current { live.append(.theaterSuggestion(offer)) }
+        if let update = UpdateChecker.shared.offer { live.append(.updateOffer(update.version)) }
         let mic = MicCameraMonitor.shared
         if mic.isMuted && mic.micInUse && Defaults[.micMutedIndicator] { live.append(.micMuted) }
         let ai = AIUsageStore.shared
@@ -240,7 +244,7 @@ final class IslandActivityHub: ObservableObject {
             // Secondary: next persistent activity, then music, then awake.
             let persistent = live.dropFirst().first { activity in
                 switch activity {
-                case .pill, .banner, .theaterSuggestion, .recordingCountdown: return false
+                case .pill, .banner, .theaterSuggestion, .updateOffer, .recordingCountdown: return false
                 default: return true
                 }
             }
@@ -260,6 +264,7 @@ final class IslandActivityHub: ObservableObject {
         if case .pill = newSecondary { newSecondary = nil }
         if case .banner = newSecondary { newSecondary = nil }
         if case .theaterSuggestion = newSecondary { newSecondary = nil }
+        if case .updateOffer = newSecondary { newSecondary = nil }
 
         if newPrimary != primary || newSecondary != secondary {
             withAnimation(Defaults[.islandMotionStyle].interactive) {

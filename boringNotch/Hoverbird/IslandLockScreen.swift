@@ -80,6 +80,8 @@ final class IslandLockScreen: ObservableObject {
             return false    // notification text, orders, Live Activities, events, prompts, usage
         case .theaterSuggestion:
             return false    // the title you're watching
+        case .updateOffer:
+            return false    // its buttons are for when you're at the Mac
         }
     }
 }

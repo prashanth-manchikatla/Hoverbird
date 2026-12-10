@@ -182,7 +182,9 @@ extension IslandCompactActivity {
 
     /// Its own buttons are the point: hovering it doesn't open the island (a click elsewhere on it does).
     var keepsIslandClosedOnHover: Bool {
-        if case .theaterSuggestion = self { return true }
-        return false
+        switch self {
+        case .theaterSuggestion, .updateOffer: return true
+        default: return false
+        }
     }
 }

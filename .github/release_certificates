@@ -1,0 +1,11 @@
+# Certificates that sign Hoverbird's releases (the release workflow's sign job), as the SHA-1 of each
+# certificate — what macOS puts in the app's designated requirement: certificate root = H"<hash>".
+#
+# Every Hoverbird carries this file (build.sh copies it into the app). Update Now installs a downloaded
+# release only if it's signed with one of these; Scripts/install.sh pins the same list; the release
+# workflow refuses to publish an app signed with anything else. macOS ties Hoverbird's permissions to
+# this certificate, so they survive updates. See docs/releasing.md › Release signing key.
+#
+# One hash per line. To rotate the key: add the new hash here, ship a release signed with the OLD key,
+# then switch the secret to the new key (see docs/releasing.md).
+824cc8dc9246f484dfee0b6d5dd0b0f6a1e643e5  Hoverbird Release Signing (2026-12-10, RSA 3072, until 2056)

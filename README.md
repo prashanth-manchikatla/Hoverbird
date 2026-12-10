@@ -237,32 +237,55 @@ See **[docs/features.md](docs/features.md)** for the complete tour.
 
 ## Install
 
-### Download
+### One command
 
-1. Download **Hoverbird-*version*.zip** from the [latest release](https://github.com/prashanth-manchikatla/Hoverbird/releases).
-2. Check it (below), unzip it and drag **Hoverbird.app** to **Applications**.
-3. Open it. macOS will say it can't verify the developer — Hoverbird isn't notarized yet — so go to
-   **System Settings › Privacy & Security** and click **Open Anyway** (you only do this once).
-4. Grant the permissions you want (see below). Hoverbird starts at login from then on.
+Paste this into Terminal. It downloads the latest release, checks it, puts Hoverbird in **Applications**
+and opens it — nothing to drag, and macOS doesn't stop the first launch:
+
+```bash
+curl -fsSL https://github.com/prashanth-manchikatla/Hoverbird/releases/latest/download/install.sh | bash
+```
+
+The [installer](Scripts/install.sh) checks the download against the checksum the release lists and checks
+that the app is signed with Hoverbird's release key before it changes anything. Run the same command to
+reinstall from scratch. `HOVERBIRD_VERSION=1.2.3` installs a particular release.
+
+### Disk image
+
+1. Download **Hoverbird-*version*.dmg** from the [latest release](https://github.com/prashanth-manchikatla/Hoverbird/releases/latest).
+2. Open it and drag **Hoverbird** onto **Applications**.
+3. Open Hoverbird. The first time, macOS says it can't check the developer — Hoverbird isn't notarized by
+   Apple yet — so go to **System Settings › Privacy & Security** and click **Open Anyway** (only once).
+
+Then grant the permissions you want (see below). Hoverbird starts at login from then on.
+
+### Updates
+
+Hoverbird updates itself. Once a day it asks GitHub whether there's a newer release; when there is, the
+island says **"Hoverbird 1.2.0 is available"** — *What's New* shows the release notes and **Update Now**,
+which downloads it, checks it, swaps it in and restarts Hoverbird, in under a minute. Your settings and
+permissions stay as they are: every release is signed with the same Hoverbird release key, so macOS
+recognises the new version as the same app. *Later* reminds you again in three days, *Skip This Version*
+doesn't; the menu bar menu and *Settings › About › Updates* have the update too, and the daily check can
+be turned off there. Nothing is downloaded or installed until you click Update Now.
+
+If you [built Hoverbird yourself](#build-from-source), Update Now builds the new release from source
+instead, so it stays signed with your own identity — see [docs/building.md](docs/building.md#updating-a-build-of-your-own).
 
 #### Verify a download
 
 Hoverbird isn't signed with an Apple Developer ID yet, so macOS can't vouch for it — but you can check
-that the zip is exactly what this repository's release workflow built from the tagged commit:
+that a file is exactly what this repository's release workflow built from the tagged commit, and that the
+app is signed with Hoverbird's release key (`.github/release_certificates`):
 
 ```bash
-shasum -a 256 -c Hoverbird-<version>.zip.sha256          # the file isn't damaged
-gh attestation verify Hoverbird-<version>.zip -R prashanth-manchikatla/Hoverbird   # GitHub built it, from this repo
+shasum -a 256 -c Hoverbird-<version>.dmg.sha256         # the file isn't damaged
+gh attestation verify Hoverbird-<version>.dmg -R prashanth-manchikatla/Hoverbird   # GitHub built it, from this repo
+codesign -dr- /Applications/Hoverbird.app               # certificate root = H"824cc8dc…" — the release key
 ```
 
-The release notes repeat the SHA-256, and releases can't be changed after they're published. Each
+The release notes repeat the checksums, and releases can't be changed after they're published. Each
 release also lists what's inside it (`Hoverbird-<version>.spdx.json`, a software bill of materials).
-
-> [!NOTE]
-> Release builds are ad-hoc signed, so after installing an update macOS may ask for permissions again.
-> Building from source with a local signing identity avoids that — see [docs/building.md](docs/building.md).
-> Hoverbird doesn't update itself: once a day it checks GitHub for a newer release and tells you
-> (*Settings › About › Updates*, where you can turn that off).
 
 ### Build from source
 

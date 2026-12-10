@@ -30,6 +30,7 @@ plain-http         No plain http:// URLs (except localhost, the loopback address
                    and the reserved example domains).
 hardened-runtime   build.sh signs through Scripts/lib/signing.sh, with the hardened runtime (--options runtime).
 signing-secrets    Nothing under .signing/ is tracked by git.
+release-certs      Scripts/install.sh pins exactly the certificates in .github/release_certificates.
 vendor             Vendored code matches Vendor/manifest.json (Scripts/check-vendor.py --integrity).
 LIST
   exit 0
@@ -129,6 +130,21 @@ if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/n
   done
 else
   echo "warning: not a git checkout - skipped the .signing/ check" >&2
+fi
+
+# --- The installer pins the release certificates the app pins ----------------------------------
+CERTS_FILE=".github/release_certificates"
+if [[ -f "$CERTS_FILE" && -f Scripts/install.sh ]]; then
+  # (No pipes into grep -q: under pipefail they can give false results.)
+  LISTED="$(awk '$1 ~ /^[0-9a-fA-F]{40}$/ {print tolower($1)}' "$CERTS_FILE" | sort)"
+  PINNED="$(awk '/^ *local certs=\(/ {inside=1; next} inside && /^ *\)/ {inside=0} inside {gsub(/ /, ""); if ($0 ~ /^[0-9a-fA-F]{40}$/) print tolower($0)}' Scripts/install.sh | sort)"
+  if [[ -z "$LISTED" ]]; then
+    fail "$CERTS_FILE" 1 "lists no release certificate"
+  elif [[ "$LISTED" != "$PINNED" ]]; then
+    fail "Scripts/install.sh" 1 "the certs=( ... ) list must equal $CERTS_FILE (install.sh pins: ${PINNED//$'\n'/ }; the file lists: ${LISTED//$'\n'/ })"
+  fi
+else
+  fail "$CERTS_FILE" 1 "$CERTS_FILE and Scripts/install.sh must both exist"
 fi
 
 # --- Vendored code matches its manifest ---------------------------------------------------------

@@ -10,6 +10,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Hoverbird updates itself:** when a new version is out, the island says so — *What's New* shows its
+  release notes and **Update Now** downloads it, checks it's signed with Hoverbird's release key, swaps it in
+  and restarts, in under a minute, with your settings and permissions kept. *Later* reminds you in three
+  days, *Skip This Version* doesn't; it's also in the menu bar menu and *Settings › About › Updates*. If you
+  built Hoverbird yourself, Update Now builds the new release from source instead (signed with your own
+  identity; it offers to install Apple's Command Line Tools), and builds from source now hear about new
+  releases too.
+- **Install with one command, or from a disk image:** `curl -fsSL https://github.com/prashanth-manchikatla/Hoverbird/releases/latest/download/install.sh | bash`
+  downloads the latest release, checks it and opens Hoverbird — no dragging, no *Open Anyway*. Each release
+  also has **Hoverbird-*version*.dmg** to drag onto Applications.
 - **Slack messages in the island, even while Slack for Mac is closed:** when an app is on both your iPhone and
   this Mac, macOS shows its notifications only from the Mac app — so while Slack for Mac was closed, no Slack
   message reached the Mac at all, not even the ones your iPhone got. Hoverbird now keeps Slack running in the

@@ -2,7 +2,7 @@
 //  IslandMenuBarItems.swift
 //  Hoverbird
 //
-//  Extra items in the Hoverbird menu bar menu: Keep Awake, capture, timer.
+//  Extra items in the Hoverbird menu bar menu: an available update, Keep Awake, capture, timer.
 //
 
 import Defaults
@@ -15,8 +15,13 @@ struct IslandMenuBarItems: View {
     @ObservedObject private var pin = IslandPinState.shared
     @ObservedObject private var mic = MicCameraMonitor.shared
     @ObservedObject private var drives = DrivesMonitor.shared
+    @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
+        if let release = updates.available {
+            Button("Update Hoverbird to \(release.version)…") { UpdateWindow.show() }
+            Divider()
+        }
         Button(pin.pinned ? "📌 Unpin Island" : "Pin Island Open") {
             pin.toggle()
             if pin.pinned { NotificationCenter.default.post(name: .islandOpenTab, object: BoringViewCoordinator.shared.currentView) }

@@ -35,7 +35,10 @@ other program can run code inside Hoverbird and use its permissions. The build f
 lacks it. A feature that needs a new kind of protected resource needs its entitlement added there.
 
 `HB_VERSION=1.2.3-beta.1 ./Scripts/build.sh` builds a release version (the release workflow passes the
-tag's); without it a build is a `dev` build, which Settings › About shows and the update check skips.
+tag's); without it a build is a `dev` build. Every build records the commit it was made from
+(`HBSourceCommit`), so the update check can ask GitHub whether a newer release has commits yours doesn't —
+Settings › About shows it as *your build of abc1234*. A build signed with your local identity also records
+where its password is (`HBSigningDir`), so an update Hoverbird builds for you signs with the same identity.
 
 ## Checks and tests
 
@@ -66,7 +69,9 @@ builds a stable signature once:
 
 This creates a private, self-signed identity named **Hoverbird Local Signing** in its own keychain
 (`~/Library/Keychains/hoverbird-codesign.keychain-db`) with a random password in `.signing/`
-(git-ignored). `build.sh` uses it automatically when present; without it, builds are ad-hoc signed. If
+(git-ignored). `build.sh` uses it automatically when present; without it, builds are ad-hoc signed. When
+the in-app updater set the identity up (*Update Now* on a Mac without one), its password is in
+`~/Library/Application Support/Hoverbird/Signing/` instead, and `build.sh` finds it there too. If
 the identity is set up but can't sign, the build stops instead of quietly signing ad-hoc (an ad-hoc
 build would lose every permission once installed); `HB_ALLOW_ADHOC=1` signs ad-hoc anyway.
 
@@ -75,6 +80,24 @@ macOS gives Hoverbird's permissions to anything signed with this identity, so it
 read `.signing/` can still unlock it: keep that folder private, and run `--remove` when you stop
 building Hoverbird. Set up before November 2026? Your first build moves the keychain off the search
 list and locks it; `./Scripts/setup-signing.sh --harden` does the same right away.
+
+## Updating a build of your own
+
+A copy you built yourself updates itself too: when a new release is out, the island offers it and
+**Update Now** builds that release from source — it doesn't download the ready-made one, which is signed
+with Hoverbird's release key rather than yours, and macOS would ask for every permission again.
+
+1. Apple's Command Line Tools must be installed (Hoverbird offers `xcode-select --install` if not).
+2. The release's source is fetched with git into `~/Library/Caches/app.hoverbird.build/update/source`
+   (never into your checkout), and its tag must be signed by a key in the `allowed_signers` file inside
+   the Hoverbird you're running.
+3. It's built with `Scripts/build.sh`, signed with the same local identity as your build (`HBSigningDir`
+   tells the updater where its password is), and swapped in; Hoverbird restarts. A Mac without a local
+   identity gets one the first time (`Scripts/setup-signing.sh`; macOS asks for your password once).
+
+A build tells releases apart by commit (`HBSourceCommit`): it's offered a release only when the release has
+commits it doesn't — so a build of `main` isn't offered an older release, and a build with changes of its
+own sees the release in *Settings › About* but isn't reminded in the island.
 
 ## Opening in Xcode
 
@@ -90,7 +113,7 @@ frameworks — is `Scripts/build.sh`.
 | `Vendor/` | Vendored Swift dependencies (see `Vendor/README.md`) |
 | `mediaremote-adapter/` | The MediaRemote adapter that sends media commands (required since macOS 15.4) |
 | `Resources/` | `Info.plist`, app icon, images |
-| `Scripts/` | `build.sh`, `setup-signing.sh`, `check.sh`, `test.sh`, `check-vendor.py`, `sbom.py`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`); shared helpers in `Scripts/lib/` |
+| `Scripts/` | `build.sh`, `setup-signing.sh`, `check.sh`, `test.sh`, `check-vendor.py`, `sbom.py`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`), `install.sh` (the one-command installer), `package-release.sh` (a release's zip, disk image and checksums); shared helpers in `Scripts/lib/` |
 | `Tests/` | Unit tests (`Tests/HoverbirdTests`), run by `Scripts/test.sh` |
 | `docs/` | Documentation and README assets |
 
