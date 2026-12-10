@@ -40,6 +40,9 @@ BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 # newer release contains it. Empty outside a git checkout.
 SOURCE_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"
 [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || SOURCE_COMMIT=""
+# Uncommitted changes (HBSourceDirty=1): Settings › About then says this build has changes no release has.
+SOURCE_DIRTY=0
+if [[ -n "$SOURCE_COMMIT" && -n "$(git status --porcelain 2>/dev/null)" ]]; then SOURCE_DIRTY=1; fi
 MIN_MACOS="14.0"
 ARCH="$(uname -m)"
 TARGET="${ARCH}-apple-macos${MIN_MACOS}"
@@ -116,7 +119,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BUILD_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
-  -e "s/__RELEASE__/$RELEASE_VERSION/" -e "s/__COMMIT__/$SOURCE_COMMIT/" \
+  -e "s/__RELEASE__/$RELEASE_VERSION/" -e "s/__COMMIT__/$SOURCE_COMMIT/" -e "s/__DIRTY__/$SOURCE_DIRTY/" \
   -e "s|__SIGNING_DIR__|$RECORDED_SIGNING_DIR|" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -170,4 +173,12 @@ if [[ "$INSTALL" == 1 ]]; then
   "$LSREGISTER" -f "$DEST" >/dev/null 2>&1 || true
   open "$DEST"
   log "Launched $DEST"
+  # What people who install Hoverbird get is the latest release: say when this build has more.
+  if [[ "$RELEASE_VERSION" == "dev" && -n "$SOURCE_COMMIT" ]]; then
+    if [[ "$SOURCE_DIRTY" == 1 ]]; then
+      log "Note: this build has uncommitted changes. People who install Hoverbird won't have them until they're merged and released (./Scripts/release-status.sh)."
+    elif ! git merge-base --is-ancestor "$SOURCE_COMMIT" origin/main 2>/dev/null; then
+      log "Note: this build's commit isn't on main. People who install Hoverbird won't have it until it's merged and released (./Scripts/release-status.sh)."
+    fi
+  fi
 fi

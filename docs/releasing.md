@@ -5,6 +5,9 @@ from a signed tag on `main`. Nobody uploads a build by hand.
 
 ## Cut a release
 
+0. **What's missing?** `./Scripts/release-status.sh` compares the Hoverbird you're running with the latest
+   release and lists what users don't have yet: commits merged but not released, and anything on your Mac
+   that isn't on `main`. Merge that first (a pull request each), so the release has everything you run.
 1. **Changelog.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [1.2.3] — YYYY-MM-DD` (and start a new,
    empty `[Unreleased]`). The workflow takes the release notes from that section — and Hoverbird shows
    them to everyone in its update window (*What's New*), so write them for people who use it.
@@ -43,6 +46,11 @@ from a signed tag on `main`. Nobody uploads a build by hand.
    shasum -a 256 -c Hoverbird-1.2.3.zip.sha256
    gh attestation verify Hoverbird-1.2.3.dmg -R prashanth-manchikatla/Hoverbird
    ```
+
+   Don't install the release on the Mac you build Hoverbird on (it's signed with the release key, yours
+   with your local key, and macOS keeps permissions per key): update your own build with *Update Now* or
+   `./Scripts/build.sh --install` on the tag, then `./Scripts/release-status.sh` should say everyone gets
+   exactly what you have.
 
 Never move or delete a published tag; release a new version instead. (The *Release tags* ruleset refuses
 both to everyone but the repository's admins.) If a run fails before publishing, fix the cause on `main`,

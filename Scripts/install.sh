@@ -10,13 +10,15 @@
 #   3. Checks that the app inside is Hoverbird, signed with Hoverbird's release key (the certificates
 #      below — the same list as .github/release_certificates). Anything else is refused.
 #   4. Quits a running Hoverbird, puts the new one in /Applications (~/Applications if you can't write
-#      to /Applications) and opens it.
+#      to /Applications) and opens it. A Hoverbird you built yourself is never replaced without asking:
+#      macOS ties its permissions to your signing key, and the release is signed with another one.
 # Nothing is installed before every check has passed. Files curl downloads aren't marked as "from the
 # internet", so macOS doesn't stop the first launch; the checks above take Gatekeeper's place.
 #
 # Options (environment variables):
-#   HOVERBIRD_VERSION=1.2.3     install that release instead of the newest
-#   HOVERBIRD_APP_DIR=<folder>  install there instead of /Applications
+#   HOVERBIRD_VERSION=1.2.3          install that release instead of the newest
+#   HOVERBIRD_APP_DIR=<folder>       install there instead of /Applications
+#   HOVERBIRD_REPLACE_OWN_BUILD=1    replace a Hoverbird you built yourself without asking
 #
 # Only Apple's own tools are used (curl, shasum, ditto, codesign, pgrep, open) — no Xcode, no Homebrew.
 #
@@ -97,6 +99,45 @@ main() {
     fi
   fi
   mkdir -p "$dir"
+
+  # A Hoverbird that isn't from a release: macOS ties Hoverbird's permissions to the key a copy is
+  # signed with, and the release key is a different one.
+  local existing="$dir/Hoverbird.app"
+  if [[ -d "$existing" ]] && ! codesign --verify -R "=identifier \"$bundle_id\" and ($roots)" "$existing" 2>/dev/null; then
+    local existing_version existing_signature own_build=0
+    existing_version="$(/usr/libexec/PlistBuddy -c "Print :HBReleaseVersion" "$existing/Contents/Info.plist" 2>/dev/null || true)"
+    existing_signature="$(codesign -dvv "$existing" 2>&1 || true)"
+    # Built from source ("dev"), or signed with a key that isn't a release key (Hoverbird Local Signing):
+    # macOS has given that key a set of permissions that the release wouldn't have.
+    if [[ "$existing_version" == "dev" || "$existing_signature" == *"Authority="* ]]; then own_build=1; fi
+    if [[ "$own_build" == 1 ]]; then
+      # Replacing it would cost every permission, and your next build would switch it back. Never
+      # without asking.
+      cat >&2 <<OWN
+
+The Hoverbird in $dir is one you built yourself (./Scripts/build.sh).
+macOS ties Hoverbird's permissions — Accessibility, Screen Recording, Camera… — to the key a copy is
+signed with, and the release is signed with Hoverbird's release key. If it replaces your build, features
+that need those permissions stop working until you grant every permission again, and your next
+./Scripts/build.sh --install switches back and needs them granted again too.
+To keep your own build up to date, use Update Now in Hoverbird (it builds new releases from source)
+or ./Scripts/build.sh --install.
+
+OWN
+      if [[ "${HOVERBIRD_REPLACE_OWN_BUILD:-}" != "1" ]]; then
+        local answer=""
+        # Piped into bash, stdin is the script itself: ask on the terminal.
+        if ( exec < /dev/tty ) 2>/dev/null; then
+          read -r -p "Replace your build with the release anyway? [y/N] " answer < /dev/tty || answer=""
+        fi
+        [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]] \
+          || die "Left your Hoverbird as it is. (To replace it anyway: HOVERBIRD_REPLACE_OWN_BUILD=1.)"
+      fi
+    else
+      # An older release (signed ad hoc, like 1.0.0-beta.1): its permissions never carried over anyway.
+      say "Replacing Hoverbird ${existing_version:-from an older release}: macOS asks for its permissions once more; updates from now on keep them."
+    fi
+  fi
 
   if pgrep -x Hoverbird >/dev/null; then
     say "Quitting the Hoverbird that's running"

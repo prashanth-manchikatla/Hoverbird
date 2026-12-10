@@ -114,10 +114,15 @@ final class UpdateChecker: ObservableObject {
     enum SourceStatus: Equatable {
         /// The release has commits this build doesn't: an update.
         case behind
-        /// This build already has everything in the release.
+        /// Exactly the release's code: people who install Hoverbird get what you have.
         case upToDate
-        /// This build has changes of its own (or commits GitHub doesn't know): updating replaces them.
+        /// Everything in the release plus changes of its own (newer commits, or uncommitted ones):
+        /// people who install Hoverbird don't have those yet.
+        case unreleased
+        /// Changes of its own, and the release has commits it doesn't: updating replaces the changes.
         case custom
+        /// Made from commits GitHub doesn't have (not pushed): nobody else has them.
+        case notOnGitHub
     }
 
     /// A newer release than this one, once a check found it.
@@ -153,9 +158,14 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// "1.0.0-beta.2", "your build of abc1234", or "your own build".
+    /// The build was made with uncommitted changes (HBSourceDirty, written by build.sh).
+    nonisolated static var sourceDirty: Bool {
+        (Bundle.main.object(forInfoDictionaryKey: "HBSourceDirty") as? String) == "1"
+    }
+
     nonisolated static var currentDescription: String {
         if let version = currentVersion { return version.description }
-        if let commit = sourceCommit { return "your build of \(commit.prefix(7))" }
+        if let commit = sourceCommit { return "your build of \(commit.prefix(7))" + (sourceDirty ? " with uncommitted changes" : "") }
         return "your own build"
     }
 
@@ -228,13 +238,27 @@ final class UpdateChecker: ObservableObject {
         return best?.1
     }
 
-    /// GitHub's compare of this build's commit (base) with a release tag (head): "ahead" means the
-    /// release has commits the build doesn't. A commit GitHub doesn't know (404) counts as custom.
-    nonisolated static func sourceStatus(compareStatus: String?) -> SourceStatus {
+    /// GitHub's compare of this build's commit (base) with a release tag (head) — "ahead": the release
+    /// has commits the build doesn't; "behind": the build has commits the release doesn't — plus
+    /// whether the build had uncommitted changes. A commit GitHub doesn't know answers 404.
+    nonisolated static func sourceStatus(compareStatus: String?, notFound: Bool = false, dirty: Bool = false) -> SourceStatus {
+        if notFound { return .notOnGitHub }
         switch compareStatus {
-        case "ahead": return .behind
-        case "identical", "behind": return .upToDate
+        case "ahead": return dirty ? .custom : .behind
+        case "identical": return dirty ? .unreleased : .upToDate
+        case "behind": return .unreleased
         default: return .custom
+        }
+    }
+
+    /// What Settings › About says about a build made from source, next to the newest release.
+    nonisolated static func parityText(_ status: SourceStatus, release: String) -> String {
+        switch status {
+        case .behind: return "Hoverbird \(release) is available"
+        case .upToDate: return "You have the latest version — the same as Hoverbird \(release), which everyone gets"
+        case .unreleased: return "Your build has changes that aren't released yet: people who install Hoverbird \(release) don't have them"
+        case .custom: return "Hoverbird \(release) is out — your build has changes that aren't in it"
+        case .notOnGitHub: return "Your build is made from commits that aren't on GitHub: nobody else has them yet"
         }
     }
 
@@ -290,25 +314,32 @@ final class UpdateChecker: ObservableObject {
             }
             var found: Release?
             var replacesChanges = false
+            var sourceNote: String?
             if let current {
                 found = Self.newest(in: releases, newerThan: current)
             } else if let commit, let newest = Self.newest(in: releases) {
-                // A 404 (GitHub doesn't know the commit) comes back as nil → custom.
-                let comparison = try? await Self.getJSON("\(Self.apiBase)/compare/\(commit)...\(newest.tag)?per_page=1",
-                                                         session: session) as? [String: Any]
-                switch Self.sourceStatus(compareStatus: comparison?["status"] as? String) {
-                case .behind: found = newest
-                case .upToDate: found = nil
-                case .custom: found = newest; replacesChanges = true
+                let (code, comparison) = try await Self.getJSONWithStatus("\(Self.apiBase)/compare/\(commit)...\(newest.tag)?per_page=1",
+                                                                          session: session)
+                guard code == 200 || code == 404 else {
+                    lastResult = "Couldn't compare your build with Hoverbird \(newest.version) (GitHub answered \(code))"
+                    return
                 }
+                let status = Self.sourceStatus(compareStatus: (comparison as? [String: Any])?["status"] as? String,
+                                               notFound: code == 404, dirty: Self.sourceDirty)
+                switch status {
+                case .behind: found = newest
+                case .custom: found = newest; replacesChanges = true
+                case .upToDate, .unreleased, .notOnGitHub: found = nil
+                }
+                sourceNote = found == nil ? Self.parityText(status, release: newest.version) : nil
             }
             Defaults[.lastUpdateCheck] = Date()
             available = found
             availableReplacesChanges = replacesChanges
             if let found {
                 lastResult = replacesChanges
-                    ? "Hoverbird \(found.version) is out — your build has changes that aren't in it"
-                    : "Hoverbird \(found.version) is available"
+                    ? Self.parityText(.custom, release: found.version)
+                    : Self.parityText(.behind, release: found.version)
                 // Builds with changes of their own aren't nagged; Settings › About still offers it.
                 if announce, !replacesChanges,
                    Self.shouldOffer(found.version, announced: Defaults[.announcedUpdate], skipped: Defaults[.skippedUpdate],
@@ -316,7 +347,7 @@ final class UpdateChecker: ObservableObject {
                     presentOffer(found)
                 }
             } else {
-                lastResult = "You have the latest version"
+                lastResult = sourceNote ?? "You have the latest version"
             }
         } catch {
             lastResult = "Couldn't check for updates (\(error.localizedDescription))"
@@ -324,13 +355,19 @@ final class UpdateChecker: ObservableObject {
     }
 
     private static func getJSON(_ url: String, session: URLSession) async throws -> Any? {
-        guard let url = URL(string: url) else { return nil }
+        let (code, json) = try await getJSONWithStatus(url, session: session)
+        return code == 200 ? json : nil
+    }
+
+    /// The HTTP status and, for a 200, the JSON.
+    private static func getJSONWithStatus(_ url: String, session: URLSession) async throws -> (Int, Any?) {
+        guard let url = URL(string: url) else { return (0, nil) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Hoverbird/\(currentVersion?.description ?? "dev")", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return try JSONSerialization.jsonObject(with: data)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (code, code == 200 ? try JSONSerialization.jsonObject(with: data) : nil)
     }
 
     // MARK: The island offer

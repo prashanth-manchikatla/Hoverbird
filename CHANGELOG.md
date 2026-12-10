@@ -6,6 +6,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-11
+
+### Changed
+
+- **The one-line installer doesn't replace a Hoverbird you built yourself without asking:** macOS ties
+  Hoverbird's permissions to the key a copy is signed with, and your build is signed with your own key — so
+  swapping it for the release silently switched off everything that needs a permission (the Netflix
+  poster, the live video, the camera…) until every permission was granted again. It now explains that and
+  asks first; `HOVERBIRD_REPLACE_OWN_BUILD=1` replaces it anyway. Keep your own build up to date with
+  *Update Now* (it builds new releases from source) or `./Scripts/build.sh --install`.
+
+### Added
+
+- **See whether everyone has what you have:** for a build you made yourself, *Settings › About › Updates*
+  now says whether it's the same as the latest release, has changes that aren't released yet (newer commits
+  or uncommitted ones), or is made from commits that aren't on GitHub. `./Scripts/release-status.sh`
+  compares your installed Hoverbird with the latest release and lists anything users don't have yet, and
+  `./Scripts/build.sh --install` points it out when you install such a build.
+
 ## [1.0.0] — 2026-12-10
 
 ### Added
@@ -302,6 +321,7 @@ into an iPhone-style Dynamic Island for the MacBook notch.
 
 - boring.notch's Sparkle updater, XPC helper and Xcode project (Hoverbird builds with `Scripts/build.sh`).
 
-[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.1
 [1.0.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0
 [1.0.0-beta.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0-beta.1

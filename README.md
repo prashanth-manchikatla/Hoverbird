@@ -250,6 +250,12 @@ The [installer](Scripts/install.sh) checks the download against the checksum the
 that the app is signed with Hoverbird's release key before it changes anything. Run the same command to
 reinstall from scratch. `HOVERBIRD_VERSION=1.2.3` installs a particular release.
 
+> [!IMPORTANT]
+> **Built Hoverbird yourself?** Don't replace your build with the release: macOS ties Hoverbird's
+> permissions to the key a copy is signed with, so features that need them (the Netflix poster, the live
+> video, the camera…) stop working until you grant every permission again. The installer asks before it
+> does that. Keep your build up to date with *Update Now* or `./Scripts/build.sh --install`.
+
 ### Disk image
 
 1. Download **Hoverbird-*version*.dmg** from the [latest release](https://github.com/prashanth-manchikatla/Hoverbird/releases/latest).
