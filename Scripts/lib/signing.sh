@@ -21,7 +21,10 @@
 
 HB_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 KEYCHAIN="${HB_KEYCHAIN:-$HOME/Library/Keychains/hoverbird-codesign.keychain-db}"
-# .signing/ lives in the main checkout; a git worktree of it finds it there.
+# Where Hoverbird's in-app updater keeps the identity it set up (Settings › About › Updates).
+UPDATER_SIGNING_DIR="$HOME/Library/Application Support/Hoverbird/Signing"
+# .signing/ lives in the main checkout; a git worktree of it finds it there. Without one, a build
+# uses the identity the in-app updater set up, if it did.
 signing_dir_default() {
   local common
   if [[ -f "$HB_REPO_ROOT/.signing/keychain.pass" ]]; then
@@ -29,6 +32,8 @@ signing_dir_default() {
   elif common="$(git -C "$HB_REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" &&
        [[ -f "$(dirname "$common")/.signing/keychain.pass" ]]; then
     echo "$(dirname "$common")/.signing"
+  elif [[ -f "$UPDATER_SIGNING_DIR/keychain.pass" ]]; then
+    echo "$UPDATER_SIGNING_DIR"
   else
     echo "$HB_REPO_ROOT/.signing"
   fi

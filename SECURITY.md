@@ -13,7 +13,9 @@ reports about any of that seriously. How Hoverbird protects those permissions an
 | Latest release (including betas) | ✅ |
 | Older releases | ❌ — please update first |
 
-Hoverbird checks GitHub once a day for a newer release and tells you (*Settings › About › Updates*).
+Hoverbird checks GitHub once a day for a newer release and updates itself when you click Update Now
+(*Settings › About › Updates*). Releases are signed with Hoverbird's release key
+(`.github/release_certificates`); an update signed with anything else is refused.
 
 ## Reporting a vulnerability
 

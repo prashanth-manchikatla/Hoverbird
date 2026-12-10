@@ -2,12 +2,17 @@
 //  UpdateChecker.swift
 //  Hoverbird
 //
-//  Hoverbird doesn't update itself. So that you hear about fixes (security ones included), it
-//  asks GitHub once a day whether a newer release exists and, if there is one, says so once in
-//  the island and in Settings › About, with a link to the release page — where you download it
-//  and can verify it (README › Verify a download). Nothing is downloaded or installed for you.
-//  The request goes to api.github.com, carries no cookies and nothing about you but the version
-//  in its User-Agent, and can be turned off in Settings › About.
+//  Once a day Hoverbird asks GitHub whether a newer release exists. When there is one, the island
+//  offers it ("Hoverbird 1.2.0 is available" — again three days after Later, until you update or skip
+//  that version), the menu bar menu and Settings › About show it, and "What's New" opens the update
+//  window (UpdateWindow) with the release notes and Update Now, which installs it and restarts
+//  (UpdateInstaller: a copy from a release downloads the next one ready-made; a copy you built
+//  yourself builds it from source). Nothing is downloaded or installed until you click Update Now.
+//
+//  Which builds are compared: a release build (HBReleaseVersion, set by the release workflow) by
+//  version; a build made from source by its commit (HBSourceCommit) — GitHub says whether the newest
+//  release contains commits it doesn't. The requests go to api.github.com, carry no cookies and
+//  nothing about you but the version in the User-Agent, and can be turned off in Settings › About.
 //
 
 import AppKit
@@ -17,8 +22,14 @@ import SwiftUI
 extension Defaults.Keys {
     static let checkForUpdates = Key<Bool>("checkForUpdates", default: true)
     static let lastUpdateCheck = Key<Date>("lastUpdateCheck", default: .distantPast)
-    /// The newest version already announced in the island (each one is announced once).
+    /// The newest version already offered in the island (each one is offered once).
     static let announcedUpdate = Key<String>("announcedUpdate", default: "")
+    /// "Skip This Version": the island doesn't offer it again (Settings › About still shows it).
+    static let skippedUpdate = Key<String>("skippedUpdate", default: "")
+    /// Written just before an update restarts Hoverbird; the new copy says "Updated" once.
+    static let pendingUpdateVersion = Key<String>("pendingUpdateVersion", default: "")
+    /// The island offers `announcedUpdate` again from this moment (Later: three days; no answer: a day).
+    static let updateRemindAfter = Key<Date>("updateRemindAfter", default: .distantPast)
 }
 
 /// A release version: 1.2.3, or 1.2.3-beta.2 (semantic versioning order).
@@ -73,26 +84,124 @@ struct ReleaseVersion: Comparable, CustomStringConvertible {
 @MainActor
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
-    static let repository = "prashanth-manchikatla/Hoverbird"
+    nonisolated static let repository = "prashanth-manchikatla/Hoverbird"
+    /// GitHub's API for the repository (releases, and comparing a source build with a release).
+    nonisolated static var apiBase: String { "https://api.github.com/repos/\(repository)" }
+    /// Where a release's files are: github.com/<repository>/releases/download/<tag>/<name>.
+    nonisolated static var assetBase: String { "https://github.com/\(repository)/releases/download/" }
+
+    /// After Later, the island offers the same version again this much later.
+    nonisolated static let remindAfterLater: TimeInterval = 3 * 24 * 3600 - 2 * 3600
+    /// An offer nobody answered (it timed out) comes back at the next daily check.
+    nonisolated static let remindAfterUnanswered: TimeInterval = 22 * 3600
 
     struct Release: Equatable {
+        /// "1.2.0" or "1.2.0-beta.2".
         let version: String
+        /// The git tag it was built from ("v1.2.0"), checked by `isSafeTag`.
+        let tag: String
         let page: URL
+        /// The release notes (Markdown), as written on GitHub.
+        var notes: String = ""
+        /// The ready-made app the release workflow attached (Hoverbird-<version>.zip), its checksum
+        /// file and its size in bytes — what Update Now downloads for a copy installed from a release.
+        var zip: URL? = nil
+        var checksum: URL? = nil
+        var zipSize: Int = 0
+    }
+
+    /// How a build made from source relates to a release (GitHub's compare of the two commits).
+    enum SourceStatus: Equatable {
+        /// The release has commits this build doesn't: an update.
+        case behind
+        /// This build already has everything in the release.
+        case upToDate
+        /// This build has changes of its own (or commits GitHub doesn't know): updating replaces them.
+        case custom
     }
 
     /// A newer release than this one, once a check found it.
     @Published private(set) var available: Release?
+    /// `available` is a release, but this build has changes that aren't in it.
+    @Published private(set) var availableReplacesChanges = false
+    /// The release the island is offering right now (for a few seconds; the pointer on it keeps it).
+    @Published private(set) var offer: Release?
     @Published private(set) var checking = false
     @Published private(set) var lastResult: String?
 
     private var timer: Timer?
+    private var offerHideTask: Task<Void, Never>?
+    private var offerRetryTask: Task<Void, Never>?
+
+    /// How long the island offer stays.
+    static let offerShownFor: TimeInterval = 15
 
     /// This build's release version (HBReleaseVersion, written by the release workflow). Nil for a
-    /// build you made yourself ("dev"): those aren't compared with releases.
+    /// build you made yourself ("dev").
     nonisolated static var currentVersion: ReleaseVersion? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "HBReleaseVersion") as? String,
               raw != "dev", !raw.hasPrefix("__") else { return nil }
         return ReleaseVersion(raw)
+    }
+
+    /// The commit a build made from source was made from (HBSourceCommit, written by build.sh).
+    nonisolated static var sourceCommit: String? { validCommit(Bundle.main.object(forInfoDictionaryKey: "HBSourceCommit") as? String) }
+
+    nonisolated static func validCommit(_ raw: String?) -> String? {
+        guard let raw, raw.count == 40, raw.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else { return nil }
+        return raw
+    }
+
+    /// "1.0.0-beta.2", "your build of abc1234", or "your own build".
+    nonisolated static var currentDescription: String {
+        if let version = currentVersion { return version.description }
+        if let commit = sourceCommit { return "your build of \(commit.prefix(7))" }
+        return "your own build"
+    }
+
+    /// Tags the updater may hand to git: v1.2.3 or v1.2.3-beta.2 — never anything git could read as
+    /// an option or a path.
+    nonisolated static func isSafeTag(_ tag: String) -> Bool {
+        tag.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$"#, options: .regularExpression) != nil
+            && !tag.contains("..")
+    }
+
+    /// The release in one entry of GitHub's list, if it's a usable one (not a draft, a version tag,
+    /// its page on github.com).
+    nonisolated static func release(from entry: [String: Any]) -> (ReleaseVersion, Release)? {
+        guard (entry["draft"] as? Bool) != true,
+              let tag = entry["tag_name"] as? String, isSafeTag(tag), let version = ReleaseVersion(tag),
+              let pageText = entry["html_url"] as? String, let page = URL(string: pageText),
+              page.scheme == "https", page.host == "github.com" else { return nil }
+        let notes = String((entry["body"] as? String ?? "").prefix(20_000))
+        var release = Release(version: version.description, tag: tag, page: page, notes: notes)
+        let assets = entry["assets"] as? [[String: Any]] ?? []
+        func asset(_ name: String) -> (URL, Int)? {
+            guard let item = assets.first(where: { $0["name"] as? String == name }),
+                  let text = item["browser_download_url"] as? String, let url = URL(string: text),
+                  isAsset(url, tag: tag, name: name) else { return nil }
+            return (url, item["size"] as? Int ?? 0)
+        }
+        if let (zip, size) = asset("Hoverbird-\(version.description).zip"),
+           let (checksum, _) = asset("Hoverbird-\(version.description).zip.sha256") {
+            release.zip = zip
+            release.checksum = checksum
+            release.zipSize = size
+        }
+        return (version, release)
+    }
+
+    /// A release file's link must be exactly this repository's download link for that tag and name.
+    nonisolated static func isAsset(_ url: URL, tag: String, name: String) -> Bool {
+        url.absoluteString == assetBase + tag + "/" + name
+    }
+
+    /// Whether the island should offer `version` now: not a skipped one, and either new to you or due
+    /// again (`remindAfter`, set when it was offered and when you clicked Later).
+    nonisolated static func shouldOffer(_ version: String, announced: String, skipped: String,
+                                        remindAfter: Date, now: Date) -> Bool {
+        guard version != skipped else { return false }
+        return version != announced || now >= remindAfter
     }
 
     /// The newest release worth offering to `current`: finals only, unless `current` is itself a
@@ -100,19 +209,38 @@ final class UpdateChecker: ObservableObject {
     nonisolated static func newest(in releases: [[String: Any]], newerThan current: ReleaseVersion) -> Release? {
         var best: (ReleaseVersion, Release)?
         for entry in releases {
-            guard (entry["draft"] as? Bool) != true,
-                  let tag = entry["tag_name"] as? String, let version = ReleaseVersion(tag),
-                  let pageText = entry["html_url"] as? String, let page = URL(string: pageText),
-                  page.scheme == "https", page.host == "github.com" else { continue }
+            guard let (version, release) = release(from: entry) else { continue }
             if version.isPrerelease && !current.isPrerelease { continue }
             guard version > current else { continue }
-            if best == nil || version > best!.0 { best = (version, Release(version: version.description, page: page)) }
+            if best == nil || version > best!.0 { best = (version, release) }
         }
         return best?.1
     }
 
+    /// The newest release of all (pre-releases too: someone building from source follows main,
+    /// which is ahead of every release). For a build made from source.
+    nonisolated static func newest(in releases: [[String: Any]]) -> Release? {
+        var best: (ReleaseVersion, Release)?
+        for entry in releases {
+            guard let (version, release) = release(from: entry) else { continue }
+            if best == nil || version > best!.0 { best = (version, release) }
+        }
+        return best?.1
+    }
+
+    /// GitHub's compare of this build's commit (base) with a release tag (head): "ahead" means the
+    /// release has commits the build doesn't. A commit GitHub doesn't know (404) counts as custom.
+    nonisolated static func sourceStatus(compareStatus: String?) -> SourceStatus {
+        switch compareStatus {
+        case "ahead": return .behind
+        case "identical", "behind": return .upToDate
+        default: return .custom
+        }
+    }
+
     func start() {
         timer?.invalidate()
+        announceFinishedUpdate()
         // A first look shortly after launch, then every few hours (each one checks at most once a day).
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.checkIfDue() }
         let timer = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -128,37 +256,64 @@ final class UpdateChecker: ObservableObject {
         Task { await check(announce: true) }
     }
 
-    /// Asks GitHub for the releases. `announce`: show a newly found release in the island once.
+    /// Just restarted into an update: say so once.
+    private func announceFinishedUpdate() {
+        let pending = Defaults[.pendingUpdateVersion]
+        guard !pending.isEmpty else { return }
+        Defaults[.pendingUpdateVersion] = ""
+        UpdateInstaller.removeStagedApp()
+        guard Self.currentVersion?.description == pending else { return }
+        Defaults[.lastUpdateCheck] = .distantPast   // look again later today: there may be another
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            IslandActivityHub.shared.showPill(.info(symbol: "checkmark.seal.fill",
+                                                    text: "Updated to Hoverbird \(pending)", tint: .green), duration: 4)
+        }
+    }
+
+    /// Asks GitHub for the releases. `announce`: offer a newly found release in the island once.
     func check(announce: Bool) async {
         guard !checking else { return }
-        guard let current = Self.currentVersion else {
-            lastResult = "A build you made yourself — it isn't compared with releases"
+        let current = Self.currentVersion
+        let commit = Self.sourceCommit
+        guard current != nil || commit != nil else {
+            lastResult = "A build Hoverbird can't compare with releases (made outside a git checkout)"
             return
         }
         checking = true
         defer { checking = false }
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repository)/releases?per_page=20")!,
-                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Hoverbird/\(current)", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         do {
-            let (data, response) = try await session.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let releases = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            guard let releases = try await Self.getJSON("\(Self.apiBase)/releases?per_page=20", session: session) as? [[String: Any]] else {
                 lastResult = "Couldn't check for updates (GitHub answered unexpectedly)"
                 return
             }
+            var found: Release?
+            var replacesChanges = false
+            if let current {
+                found = Self.newest(in: releases, newerThan: current)
+            } else if let commit, let newest = Self.newest(in: releases) {
+                // A 404 (GitHub doesn't know the commit) comes back as nil → custom.
+                let comparison = try? await Self.getJSON("\(Self.apiBase)/compare/\(commit)...\(newest.tag)?per_page=1",
+                                                         session: session) as? [String: Any]
+                switch Self.sourceStatus(compareStatus: comparison?["status"] as? String) {
+                case .behind: found = newest
+                case .upToDate: found = nil
+                case .custom: found = newest; replacesChanges = true
+                }
+            }
             Defaults[.lastUpdateCheck] = Date()
-            available = Self.newest(in: releases, newerThan: current)
-            if let available {
-                lastResult = "Hoverbird \(available.version) is available"
-                if announce, Defaults[.announcedUpdate] != available.version {
-                    Defaults[.announcedUpdate] = available.version
-                    IslandActivityHub.shared.showPill(.info(symbol: "arrow.down.circle",
-                                                            text: "Hoverbird \(available.version) is available — Settings › About",
-                                                            tint: .white), duration: 5)
+            available = found
+            availableReplacesChanges = replacesChanges
+            if let found {
+                lastResult = replacesChanges
+                    ? "Hoverbird \(found.version) is out — your build has changes that aren't in it"
+                    : "Hoverbird \(found.version) is available"
+                // Builds with changes of their own aren't nagged; Settings › About still offers it.
+                if announce, !replacesChanges,
+                   Self.shouldOffer(found.version, announced: Defaults[.announcedUpdate], skipped: Defaults[.skippedUpdate],
+                                    remindAfter: Defaults[.updateRemindAfter], now: Date()) {
+                    presentOffer(found)
                 }
             } else {
                 lastResult = "You have the latest version"
@@ -167,27 +322,112 @@ final class UpdateChecker: ObservableObject {
             lastResult = "Couldn't check for updates (\(error.localizedDescription))"
         }
     }
+
+    private static func getJSON(_ url: String, session: URLSession) async throws -> Any? {
+        guard let url = URL(string: url) else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Hoverbird/\(currentVersion?.description ?? "dev")", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try JSONSerialization.jsonObject(with: data)
+    }
+
+    // MARK: The island offer
+
+    /// Offers `release` in the island — not over a full-screen video or the lock screen: then a bit later.
+    private func presentOffer(_ release: Release, attempt: Int = 0) {
+        offerRetryTask?.cancel()
+        guard UpdateInstaller.shared.phase == .idle, available == release else { return }
+        if CinemaMode.shared.isActive || IslandLockScreen.shared.isLocked {
+            guard attempt < 60 else { return }
+            offerRetryTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(120))
+                guard !Task.isCancelled else { return }
+                self?.presentOffer(release, attempt: attempt + 1)
+            }
+            return
+        }
+        Defaults[.announcedUpdate] = release.version
+        // Unanswered (it timed out while you were away): offered again at the next daily check.
+        Defaults[.updateRemindAfter] = Date().addingTimeInterval(Self.remindAfterUnanswered)
+        offer = release
+        hideOfferLater(after: Self.offerShownFor)
+    }
+
+    /// "Later" (in the island or the update window): offered again in three days.
+    func later() {
+        if let version = (offer ?? available)?.version {
+            Defaults[.announcedUpdate] = version
+            Defaults[.updateRemindAfter] = Date().addingTimeInterval(Self.remindAfterLater)
+        }
+        dismissOffer()
+    }
+
+    /// The pointer on the offer keeps it.
+    func holdOffer(_ hovering: Bool) {
+        guard offer != nil else { return }
+        offerHideTask?.cancel()
+        if !hovering { hideOfferLater(after: 3) }
+    }
+
+    func dismissOffer() {
+        offerHideTask?.cancel()
+        offer = nil
+    }
+
+    /// "What's New" in the island: the update window.
+    func openOffer() {
+        dismissOffer()
+        UpdateWindow.show()
+    }
+
+    /// "Skip This Version" in the update window.
+    func skip(_ release: Release) {
+        Defaults[.skippedUpdate] = release.version
+        dismissOffer()
+    }
+
+    private func hideOfferLater(after seconds: TimeInterval) {
+        offerHideTask?.cancel()
+        offerHideTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.offer = nil
+        }
+    }
 }
 
 /// Settings › About › Updates.
 struct UpdatesSettingsSection: View {
     @ObservedObject private var updates = UpdateChecker.shared
+    @ObservedObject private var installer = UpdateInstaller.shared
     @Default(.checkForUpdates) private var checkForUpdates
     @Default(.lastUpdateCheck) private var lastUpdateCheck
+    @State private var filesSize: Int64?
 
     var body: some View {
         Section {
             HStack {
                 Text("This version")
                 Spacer()
-                Text(UpdateChecker.currentVersion?.description ?? "your own build")
+                Text(UpdateChecker.currentDescription)
                     .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             if let release = updates.available {
                 HStack {
-                    Text("Hoverbird \(release.version) is available")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hoverbird \(release.version) is available")
+                        if updates.availableReplacesChanges {
+                            Text("Your build has changes that aren't in this release; updating replaces them.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Spacer()
-                    Button("View release") { NSWorkspace.shared.open(release.page) }
+                    Button(installer.isWorking ? "Show Progress…" : "What's New…") { UpdateWindow.show() }
+                        .accessibilityIdentifier("updates.whatsNew")
                 }
             }
             HStack {
@@ -200,10 +440,29 @@ struct UpdatesSettingsSection: View {
                     .disabled(updates.checking)
             }
             Defaults.Toggle("Check for updates once a day", key: .checkForUpdates)
+            if let filesSize, filesSize > 0, !installer.isWorking {
+                HStack {
+                    Text("Downloaded source and build files")
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: filesSize, countStyle: .file))
+                        .foregroundStyle(.secondary)
+                    Button("Remove") {
+                        UpdateInstaller.removeWorkFiles()
+                        self.filesSize = 0
+                    }
+                    .help("Frees the space. The next update downloads the source again and takes a few minutes longer.")
+                }
+            }
         } header: {
             Text("Updates")
         } footer: {
-            Text("Hoverbird asks GitHub (api.github.com) whether a newer release exists — nothing about you is sent — and never downloads or installs anything itself. Download a new version from its release page and check it with the commands in its release notes.")
+            Text(UpdateInstaller.method == .download
+                 ? "Once a day Hoverbird asks GitHub (api.github.com) whether a newer release exists — nothing about you is sent. Update Now downloads it from github.com, checks that it's signed with Hoverbird's release key and restarts into it; your settings and permissions stay. Nothing is downloaded or installed until you click Update Now."
+                 : "Once a day Hoverbird asks GitHub (api.github.com) whether a newer release exists — nothing about you is sent. You built this copy yourself, so Update Now downloads that release's source from github.com, checks that it's signed by Hoverbird's developer, builds it on this Mac with Apple's Command Line Tools and restarts into it. Nothing is downloaded or installed until you click Update Now.")
+        }
+        .task(id: installer.isWorking) {
+            guard !installer.isWorking else { return }
+            filesSize = await UpdateInstaller.workFilesSize()
         }
     }
 }

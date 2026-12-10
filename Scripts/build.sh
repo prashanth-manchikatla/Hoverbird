@@ -36,6 +36,10 @@ else
   RELEASE_VERSION="dev"
 fi
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+# The commit this build is made from (HBSourceCommit): the in-app updater asks GitHub whether a
+# newer release contains it. Empty outside a git checkout.
+SOURCE_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"
+[[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || SOURCE_COMMIT=""
 MIN_MACOS="14.0"
 ARCH="$(uname -m)"
 TARGET="${ARCH}-apple-macos${MIN_MACOS}"
@@ -98,12 +102,22 @@ fi
 log "Compiled OK ($WARNINGS warnings, see $COMPILE_LOG)"
 
 # --- Assemble the .app bundle -----------------------------------------------------
+# Signing (see the end): sourced here because the bundle records where the local identity's
+# password lives (HBSigningDir), so an update Hoverbird builds itself signs with the same identity.
+# shellcheck source=lib/signing.sh
+source "$ROOT/Scripts/lib/signing.sh"
+RECORDED_SIGNING_DIR=""
+if [[ -f "$KEYCHAIN" && -f "$PASS_FILE" && "$SIGNING_DIR" =~ ^/[A-Za-z0-9\ ._/+@~-]+$ ]]; then
+  RECORDED_SIGNING_DIR="$SIGNING_DIR"
+fi
+
 log "Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BUILD_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
-  -e "s/__RELEASE__/$RELEASE_VERSION/" \
+  -e "s/__RELEASE__/$RELEASE_VERSION/" -e "s/__COMMIT__/$SOURCE_COMMIT/" \
+  -e "s|__SIGNING_DIR__|$RECORDED_SIGNING_DIR|" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
@@ -117,6 +131,11 @@ ditto "$ROOT/mediaremote-adapter/MediaRemoteAdapterTestClient" "$APP/Contents/Re
 # and the third-party licenses (GPL-3.0 §4 and §6; the MIT and BSD licenses also need their
 # notices in binary copies). Settings › About shows them.
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$ROOT/THIRD_PARTY_LICENSES" "$APP/Contents/Resources/"
+# The keys release tags must be signed with: the updater checks a new version's tag against the
+# copy inside the app you already have, never against the one it downloads.
+cp "$ROOT/.github/allowed_signers" "$APP/Contents/Resources/allowed_signers"
+# The certificates releases are signed with: an update downloaded ready-made must carry one of them.
+cp "$ROOT/.github/release_certificates" "$APP/Contents/Resources/release_certificates"
 KS_BUNDLE="$APP/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle"
 mkdir -p "$KS_BUNDLE"
 cp -R "$ROOT/Vendor/KeyboardShortcuts/Localization/"*.lproj "$KS_BUNDLE/"
@@ -124,9 +143,8 @@ cp -R "$ROOT/Vendor/KeyboardShortcuts/Localization/"*.lproj "$KS_BUNDLE/"
 ditto "$ROOT/mediaremote-adapter/MediaRemoteAdapter.framework" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
 
 # --- Code signing -------------------------------------------------------------------
-# Hardened runtime + entitlements, with the local identity or ad-hoc: see Scripts/lib/signing.sh.
-# shellcheck source=lib/signing.sh
-source "$ROOT/Scripts/lib/signing.sh"
+# Hardened runtime + entitlements, with the local identity or ad-hoc: see Scripts/lib/signing.sh
+# (sourced above).
 sign_app "$APP" "$BUNDLE_ID" "$ROOT/Resources/Hoverbird.entitlements" || exit 1
 log "Signed ($SIGNED_WITH, hardened runtime)"
 

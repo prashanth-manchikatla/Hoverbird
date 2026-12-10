@@ -34,6 +34,7 @@ let suites: [TestSuite] = [
     concealedCopyTests,
     securityMiscTests,
     updateCheckerTests,
+    selfUpdateTests,
     cinemaSignInReuseTests,
     islandGlassLookTests,
     islandHeaderItemTests,

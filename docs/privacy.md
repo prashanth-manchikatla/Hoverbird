@@ -40,7 +40,8 @@ app that isn't sandboxed — see [docs/security.md](security.md).
 | Cinema · streaming picture | The public page you're watching on another streaming service in a browser or web app (only its first ~96 KB, from that service's own site) and the picture it names (`og:image`) — no cookies, nothing about you | Once per title, while it plays there |
 | AI Usage · live limits *(opt-in)* | `api.anthropic.com` (Claude), `chatgpt.com` (Codex), `cli-chat-proxy.grok.com` (Grok) | Every few minutes while it matters; only for providers you switched on |
 | AI Usage · API accounts *(opt-in)* | `openrouter.ai`, `api.openai.com`, `api.deepseek.com` | Every 10 minutes, only for keys you added |
-| Update check | `api.github.com` (this repository's releases) — no cookies; the User-Agent says only the version | Once a day; turn it off in *Settings › About › Updates* |
+| Update check | `api.github.com` (this repository's releases; for a build made from source, a compare of its commit with the newest release) — no cookies; the User-Agent says only the version | Once a day; turn it off in *Settings › About › Updates* |
+| Update Now | `github.com` — that release's zip and checksum (GitHub serves the files from `*.githubusercontent.com`), or for a build of your own, its source with git | Only when you click Update Now |
 
 ### Live limits and sign-ins
 
