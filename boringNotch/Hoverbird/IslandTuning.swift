@@ -20,6 +20,8 @@ struct IslandTuning: Codable {
     var liveVideoDebug: Bool? = nil
     /// Write Cinema mode debug info (picture-mode script results) to cinema-debug.txt.
     var cinemaDebug: Bool? = nil
+    /// Write how "Open" on a notification went (Notification Center's structure, never text) to notifications-debug.txt.
+    var notificationsDebug: Bool? = nil
 
     private static var cached = IslandTuning()
     private static var cachedDate: Date?

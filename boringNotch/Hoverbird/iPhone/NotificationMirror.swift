@@ -481,21 +481,99 @@ enum NotificationCenterControl {
     }
 
     /// Opens what a notification is about (Notification Center's own "open"), else its app.
+    /// Notification Center's own "Show" on that notification (Slack, Messages… open at the message), and
+    /// in any case its app comes to the front. Several notifications from one app sit in a group (a stack)
+    /// in Notification Center: pressing the group only expands it — that used to count as "opened", so
+    /// nothing came up (Slack, 2026-12-10) — so the group is expanded first, then the notification shown.
     static func open(_ note: MirroredNotification) {
         enqueue {
-            var opened = false
+            let bundleID = note.bundleID ?? NotificationMirror.bundleID(forAppNamed: note.appName)
+            var shown = false
             if let id = note.centerID {
-                await withPanel { app in
-                    if let cell = cells(in: app).first(where: { AX.identifier($0) == id }) {
-                        opened = perform(cell, anyOf: ["Show", "AXPress"])
-                    }
-                }
+                await withPanel(closesItself: { shown }) { app in shown = await show(id: id, in: app) }
             }
-            if !opened, let bundleID = note.bundleID ?? NotificationMirror.bundleID(forAppNamed: note.appName),
-               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            await bringToFront(bundleID, afterShow: shown)
+        }
+    }
+
+    enum OpenStep: Equatable {
+        case perform(String)   // an action that opens the notification
+        case expand            // a collapsed group: open it up first
+        case giveUp
+    }
+
+    /// What to do with the element holding a notification (pure, unit-tested). A group is pressed only
+    /// once — pressing it again would fold it back up.
+    nonisolated static func openStep(isGroup: Bool, actions: [String], expanded: Bool) -> OpenStep {
+        let has = { (name: String) in actions.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
+        if isGroup {
+            if !expanded, has("AXPress") { return .expand }
+            return has("Show") ? .perform("Show") : .giveUp
+        }
+        if has("Show") { return .perform("Show") }
+        return has("AXPress") ? .perform("AXPress") : .giveUp
+    }
+
+    /// Opens the notification with this identifier in the open panel; false if there was nothing to open.
+    private static func show(id: String, in app: AXUIElement) async -> Bool {
+        var expanded = false
+        for _ in 0..<2 {
+            let all = cells(in: app)
+            trace("open: \(all.count) cells: " + all.map { cell in
+                "\(AX.subrole(cell) ?? "-")\(AX.identifier(cell) == id ? "*" : "")[\(NotificationMirror.actionNames(cell).joined(separator: ","))]"
+            }.joined(separator: " "))
+            guard let cell = all.first(where: { AX.identifier($0) == id }) else {
+                trace("open: the notification isn't in Notification Center")
+                return false
+            }
+            let step = openStep(isGroup: (AX.subrole(cell) ?? "").contains("Stack"),
+                                actions: NotificationMirror.actionNames(cell), expanded: expanded)
+            trace("open: step \(step)")
+            switch step {
+            case .perform(let action):
+                return perform(cell, anyOf: [action])
+            case .expand:
+                _ = perform(cell, anyOf: ["AXPress"])
+                expanded = true
+                try? await Task.sleep(for: .milliseconds(400))
+            case .giveUp:
+                return false
             }
         }
+        return false
+    }
+
+    /// The app ends up in front. Notification Center's "Show" normally brings it within a moment; if it
+    /// doesn't — or there was nothing to show — the app is unhidden and opened like a click in the Dock, so
+    /// an app kept open in the background (Slack, hidden) shows its window too.
+    private static func bringToFront(_ bundleID: String?, afterShow shown: Bool) async {
+        guard let bundleID else { return }
+        if shown {
+            for _ in 0..<8 where !isInFront(bundleID) {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+        }
+        if isInFront(bundleID) {
+            trace("open: \(bundleID) in front (shown by Notification Center: \(shown))")
+            return
+        }
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.unhide()
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        let opened = (try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)) != nil
+        trace("open: opened \(bundleID) directly: \(opened); in front now: \(isInFront(bundleID))")
+    }
+
+    private static func isInFront(_ bundleID: String) -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication else { return false }
+        return front.bundleIdentifier == bundleID && !front.isHidden
+    }
+
+    /// Debug trace (tuning.json {"notificationsDebug": true} only): structure and actions, never text.
+    private static func trace(_ line: @autoclosure () -> String) {
+        guard IslandTuning.current.notificationsDebug == true else { return }
+        IslandDebugLog.write("notifications-debug.txt", line())
     }
 
     static func clearAll() {
@@ -539,7 +617,9 @@ enum NotificationCenterControl {
         }
     }
 
-    private static func withPanel(_ body: (AXUIElement) async -> Void) async {
+    /// `closesItself`: asked after `body` — true when the body opened a notification, which makes Notification
+    /// Center close its panel by itself a moment later (as the app comes forward).
+    private static func withPanel(closesItself: () -> Bool = { false }, _ body: (AXUIElement) async -> Void) async {
         guard AXIsProcessTrusted(),
               let nc = NSRunningApplication.runningApplications(withBundleIdentifier: NotificationMirror.ncBundleID).first else { return }
         let app = AX.app(pid: nc.processIdentifier)
@@ -564,11 +644,22 @@ enum NotificationCenterControl {
         }
         await body(app)
         if !wasOpen, let clock {
-            try? await Task.sleep(for: .milliseconds(150))
-            // Put it away again — unless it closed by itself (opening a notification does that).
-            if panelIsOpen(app) { AX.press(clock) }
+            // Put it away again — unless it closes by itself. After opening a notification it does, but only
+            // once its slide-out ends: pressing the clock before that opened it again over the app.
+            var waited = 0
+            let grace = closeGrace(afterOpening: closesItself())
+            repeat {
+                try? await Task.sleep(for: .milliseconds(50))
+                waited += 50
+            } while waited < grace && panelIsOpen(app)
+            let stillOpen = panelIsOpen(app)
+            if stillOpen { AX.press(clock) }
+            trace("panel: waited \(waited) ms of \(grace); closed it ourselves: \(stillOpen)")
         }
     }
+
+    /// How long (ms) the panel may take to go away by itself before Hoverbird closes it (pure, unit-tested).
+    nonisolated static func closeGrace(afterOpening opened: Bool) -> Int { opened ? 1000 : 150 }
 
     private static func clockItem() -> AXUIElement? {
         guard let cc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first else { return nil }
