@@ -128,7 +128,7 @@ struct SettingsView: View {
                 case "Capture":
                     CaptureSettings()
                 case "Permissions":
-                    PermissionsSettings()
+                    PermissionsSetupSettings()
                 case "Appearance":
                     Appearance()
                 case "Media":
