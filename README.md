@@ -254,7 +254,9 @@ reinstall from scratch. `HOVERBIRD_VERSION=1.2.3` installs a particular release.
 > **Built Hoverbird yourself?** Don't replace your build with the release: macOS ties Hoverbird's
 > permissions to the key a copy is signed with, so features that need them (the Netflix poster, the live
 > video, the camera…) stop working until you grant every permission again. The installer asks before it
-> does that. Keep your build up to date with *Update Now* or `./Scripts/build.sh --install`.
+> does that. Keep your build up to date with *Update Now* or `./Scripts/build.sh --install`. (Maintainers
+> with the release key can sign their builds with it — then both are the same app:
+> [docs/building.md](docs/building.md#stable-signing-recommended-for-development).)
 
 ### Disk image
 

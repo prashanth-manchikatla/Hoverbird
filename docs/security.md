@@ -139,7 +139,9 @@ the certificate hashes it may use are in `.github/release_certificates`, and eve
 - **Not notarized.** Hoverbird isn't signed with an Apple Developer ID yet, so macOS can't vouch for it
   (hence *Open Anyway* for the disk image). Releases are signed with Hoverbird's own release key, which
   keeps permissions across updates — but whoever holds that key can sign code macOS treats as Hoverbird,
-  so it lives only in the release environment's secrets and an offline backup.
+  so it lives only in the release environment's secrets, an offline backup and, on the maintainer's Mac,
+  the local signing keychain (`setup-signing.sh --release-key`; locked and off the search list except
+  while a build signs — anything that can read `.signing/` can use it).
 - **Other apps can read your files** (see above).
 - **Live limits** use the sign-ins the CLI tools keep, against the same usage endpoints the tools
   themselves call. They're read-only and never stored, but may stop working when a provider changes them.

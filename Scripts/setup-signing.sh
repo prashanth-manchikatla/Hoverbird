@@ -8,6 +8,8 @@
 #   ./Scripts/setup-signing.sh            # set up (macOS asks for your password once, to trust the certificate)
 #   ./Scripts/setup-signing.sh --harden   # bring a setup made before Nov 2026 up to date (see below)
 #   ./Scripts/setup-signing.sh --remove   # undo everything
+#   ./Scripts/setup-signing.sh --release-key <release-signing.p12>
+#                                         # maintainers: sign this Mac's builds with the release key
 #
 # What it creates:
 #   ~/Library/Keychains/hoverbird-codesign.keychain-db   a separate keychain holding the identity
@@ -60,6 +62,56 @@ if [[ "${1:-}" == "--harden" ]]; then
   set_lock_policy
   security lock-keychain "$KEYCHAIN"
   log "Done: the signing keychain is off your search list and locked; build.sh unlocks it only while it signs."
+  exit 0
+fi
+
+# Maintainers: builds on this Mac sign with Hoverbird's release key, so your own builds and the
+# releases are one app to macOS — installing either way keeps Hoverbird's permissions. The keychain
+# that was there (your local identity) is kept, renamed, so this can be undone by moving it back.
+if [[ "${1:-}" == "--release-key" ]]; then
+  P12="${2:-}"
+  if [[ ! -f "$P12" ]]; then
+    echo "Usage: $0 --release-key <release-signing.p12>   (its password in <p12>.pass, or you're asked)" >&2
+    exit 2
+  fi
+  P12_PASS=""
+  [[ -f "$P12.pass" ]] && P12_PASS="$(cat "$P12.pass")"
+  if [[ -z "$P12_PASS" ]]; then
+    read -r -s -p "Password for $P12: " P12_PASS < /dev/tty
+    echo
+  fi
+  mkdir -p "$DIR"
+  chmod 700 "$DIR"
+  if [[ -f "$KEYCHAIN" ]]; then
+    BACKUP="${KEYCHAIN%.keychain-db}-before-release-key-$(date +%Y%m%d-%H%M%S).keychain-db"
+    leave_search_list
+    security lock-keychain "$KEYCHAIN" 2>/dev/null || true
+    mv "$KEYCHAIN" "$BACKUP"
+    [[ -f "$DIR/keychain.pass" ]] && cp -p "$DIR/keychain.pass" "$DIR/keychain.pass.before-release-key"
+    log "Kept the previous signing keychain as $BACKUP"
+  fi
+  if [[ -f "$DIR/keychain.pass" ]]; then
+    PASS="$(cat "$DIR/keychain.pass")"
+  else
+    PASS="$(/usr/bin/openssl rand -hex 24)"
+    printf '%s' "$PASS" > "$DIR/keychain.pass"
+    chmod 600 "$DIR/keychain.pass"
+  fi
+  security create-keychain -p "$PASS" "$KEYCHAIN"
+  set_lock_policy
+  security unlock-keychain -p "$PASS" "$KEYCHAIN"
+  security import "$P12" -k "$KEYCHAIN" -P "$P12_PASS" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KEYCHAIN" >/dev/null
+  IDENTITY="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/"Hoverbird Release Signing"/ {print $2; exit}')"
+  leave_search_list
+  security lock-keychain "$KEYCHAIN"
+  if [[ -z "$IDENTITY" ]]; then
+    echo "$P12 has no 'Hoverbird Release Signing' identity" >&2
+    exit 1
+  fi
+  log "Builds on this Mac now sign with the release key ($IDENTITY)."
+  log "Grant Hoverbird's permissions once more (Settings › Permissions › Allow All); rebuilds, updates and"
+  log "the releases keep them from now on."
   exit 0
 fi
 
