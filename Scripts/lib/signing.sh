@@ -143,18 +143,28 @@ sign_app() {
     trap 'release_signing_lock; exit 129' HUP
     # Join the search list only once the keychain is really unlocked.
     if security unlock-keychain -p "$(cat "$PASS_FILE")" "$KEYCHAIN" && join_search_list; then
-      identity="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/Hoverbird Local Signing/ {print $2; exit}')"
+      # The release identity when the keychain holds it (a maintainer's Mac, set up with
+      # ./Scripts/setup-signing.sh --release-key): their builds and the releases are then one app to
+      # macOS, so installing either way keeps Hoverbird's permissions. Otherwise the local identity.
+      local kind="release"
+      identity="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/"Hoverbird Release Signing"/ {print $2; exit}')"
+      if [[ -z "$identity" ]]; then
+        kind="local"
+        identity="$(security find-identity -p codesigning "$KEYCHAIN" | awk '/Hoverbird Local Signing/ {print $2; exit}')"
+      fi
       if [[ -n "$identity" ]] &&
          codesign_bundle "$app" "$bundle_id" "$entitlements" --sign "$identity" --keychain "$KEYCHAIN"; then
-        SIGNED_WITH="local identity $identity"
+        SIGNED_WITH="$kind identity $identity"
       fi
     fi
     release_signing_lock
     trap - EXIT INT TERM HUP
     if [[ -z "$SIGNED_WITH" && "${HB_ALLOW_ADHOC:-0}" != 1 ]]; then
       # No silent ad-hoc fallback: an ad-hoc Hoverbird loses every permission once installed.
-      echo "Signing with the local identity in $KEYCHAIN failed. Run ./Scripts/setup-signing.sh --remove" >&2
-      echo "and set it up again, or build with HB_ALLOW_ADHOC=1 to sign ad-hoc." >&2
+      echo "Signing with $KEYCHAIN failed: it has no Hoverbird Release Signing or Hoverbird Local Signing" >&2
+      echo "identity that could sign. A checkout older than main can't use a keychain set up with" >&2
+      echo "--release-key: update the checkout. Don't remove a keychain that holds the release key." >&2
+      echo "To sign ad-hoc anyway: HB_ALLOW_ADHOC=1." >&2
       return 1
     fi
   fi

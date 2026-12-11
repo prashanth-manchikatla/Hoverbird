@@ -75,6 +75,7 @@ Where it lives:
 | `RELEASE_SIGNING_P12_PASSWORD` | GitHub secret in the `release` environment: that .p12's password |
 | `.github/release_certificates` | The certificate's SHA-1 (public), pinned by the app, `install.sh` and the Package job |
 | The maintainer's backup | `release-signing.p12` + its password, kept offline / in a password manager — never in the repository |
+| The maintainer's signing keychain *(optional)* | `./Scripts/setup-signing.sh --release-key` puts the identity in the local signing keychain, so the maintainer's own builds and the releases are one app to macOS ([docs/building.md](building.md#stable-signing-recommended-for-development)) |
 
 To put the key into GitHub (once, or after a rotation):
 

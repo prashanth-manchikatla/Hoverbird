@@ -75,6 +75,19 @@ the in-app updater set the identity up (*Update Now* on a Mac without one), its 
 the identity is set up but can't sign, the build stops instead of quietly signing ad-hoc (an ad-hoc
 build would lose every permission once installed); `HB_ALLOW_ADHOC=1` signs ad-hoc anyway.
 
+**Maintainers: one key for everything.** If you also have the release signing key
+([docs/releasing.md](releasing.md#release-signing-key)), sign your builds with it instead:
+
+```bash
+./Scripts/setup-signing.sh --release-key path/to/release-signing.p12   # password from release-signing.p12.pass
+```
+
+Then your builds, Claude's test builds, *Update Now*, the one-line installer and the disk image all produce
+the same app to macOS, and nothing you install loses Hoverbird's permissions. Grant them once more after
+switching. The previous keychain is kept, renamed (`hoverbird-codesign-before-release-key-*.keychain-db`),
+so moving it back undoes the switch. A checkout older than this option can't sign with such a keychain and
+stops (it doesn't fall back to another key): update the checkout — don't run `--remove`.
+
 macOS gives Hoverbird's permissions to anything signed with this identity, so its keychain stays
 **locked and off your keychain search list** except for the moment `build.sh` signs. Anything that can
 read `.signing/` can still unlock it: keep that folder private, and run `--remove` when you stop
