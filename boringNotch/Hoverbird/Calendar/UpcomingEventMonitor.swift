@@ -57,7 +57,7 @@ final class UpcomingEventMonitor: ObservableObject {
     }
 
     private var hasAccess: Bool {
-        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        EventKitAccess.hasFullAccessToEvents
     }
 
     func evaluate() {

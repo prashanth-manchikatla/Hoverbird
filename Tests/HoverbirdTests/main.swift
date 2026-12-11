@@ -44,6 +44,7 @@ let suites: [TestSuite] = [
     featureRegressionTests,
     islandContextRouterTests,
     permissionsSetupTests,
+    permissionHealthTests,
     notificationOpenTests,
     aiSessionDetailTests,
     netflixPosterTests,

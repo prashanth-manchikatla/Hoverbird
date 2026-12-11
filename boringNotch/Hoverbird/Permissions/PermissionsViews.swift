@@ -7,6 +7,7 @@
 //
 
 import AppKit
+import Defaults
 import SwiftUI
 
 /// One permission: icon, name, what it's for, and its state (ticks itself off).
@@ -219,6 +220,13 @@ struct PermissionsSetupSettings: View {
                     Button("Refresh") { Task { await setup.refresh() } }
                         .disabled(setup.isRunning)
                 }
+            }
+            Section {
+                Defaults.Toggle("Tell me when macOS switches off a permission Hoverbird had", key: .permissionAlerts)
+            } footer: {
+                Text("After an update or a reinstall signed differently, a reset in System Settings, or a change by macOS, features that need a permission stop. Hoverbird then says which one in the island, with Fix. Permissions you never gave aren't mentioned.")
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
             }
         }
         .formStyle(.grouped)

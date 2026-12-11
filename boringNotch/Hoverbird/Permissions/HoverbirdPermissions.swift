@@ -60,7 +60,7 @@ enum HoverbirdPermission: String, CaseIterable, Identifiable {
         case .downloads: "Finished-download alerts and Shelf"
         case .desktop: "Where screenshots and recordings are saved"
         case .automation: "Music, Spotify and Cinema in your browser"
-        case .accessibility: "Notifications, iPhone Live Activities, window snapping, ⌘C ⌘C"
+        case .accessibility: "Notifications, iPhone Live Activities, the Netflix poster, window snapping, ⌘C ⌘C"
         case .screenRecording: "Screenshots, recordings and live video in the island"
         }
     }
@@ -120,6 +120,12 @@ enum PermissionState: Equatable {
     }
 
     // Pure mappings from macOS's own statuses (unit-tested).
+
+    /// What a request answered this run, else the status read from macOS.
+    static func answered(_ granted: Bool?, else status: PermissionState) -> PermissionState {
+        guard let granted else { return status }
+        return granted ? .granted : .denied
+    }
 
     static func from(av status: AVAuthorizationStatus) -> PermissionState {
         switch status {
@@ -237,6 +243,9 @@ final class PermissionsSetup: NSObject, ObservableObject {
     @Published private(set) var didRunAll = false
 
     private var skipRequested = false
+    /// What macOS answered this run's requests (Camera, Microphone). The class-level statuses can lag
+    /// behind a grant; Calendar and Reminders go through EventKitAccess for the same reason.
+    private var answers: [HoverbirdPermission: Bool] = [:]
     private var locationManager: CLLocationManager?
     private var locationWaiter: CheckedContinuation<Void, Never>?
     private var bluetoothManager: CBCentralManager?
@@ -263,10 +272,10 @@ final class PermissionsSetup: NSObject, ObservableObject {
 
     func refresh() async {
         var next = states
-        next[.camera] = .from(av: AVCaptureDevice.authorizationStatus(for: .video))
-        next[.microphone] = .from(av: AVCaptureDevice.authorizationStatus(for: .audio))
-        next[.calendars] = .from(ek: EKEventStore.authorizationStatus(for: .event))
-        next[.reminders] = .from(ek: EKEventStore.authorizationStatus(for: .reminder))
+        next[.camera] = PermissionState.answered(answers[.camera], else: .from(av: AVCaptureDevice.authorizationStatus(for: .video)))
+        next[.microphone] = PermissionState.answered(answers[.microphone], else: .from(av: AVCaptureDevice.authorizationStatus(for: .audio)))
+        next[.calendars] = .from(ek: EventKitAccess.status(for: .event))
+        next[.reminders] = .from(ek: EventKitAccess.status(for: .reminder))
         let servicesOn = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
         let manager = locationManager ?? CLLocationManager()
         locationManager = manager
@@ -347,16 +356,20 @@ final class PermissionsSetup: NSObject, ObservableObject {
         skipRequested = false
         switch permission {
         case .camera:
-            _ = await AVCaptureDevice.requestAccess(for: .video)
+            answers[.camera] = await AVCaptureDevice.requestAccess(for: .video)
         case .microphone:
-            _ = await AVCaptureDevice.requestAccess(for: .audio)
+            answers[.microphone] = await AVCaptureDevice.requestAccess(for: .audio)
         case .calendars:
-            _ = try? await EKEventStore().requestFullAccessToEvents()
+            if let granted = try? await EKEventStore().requestFullAccessToEvents() {
+                EventKitAccess.record(.event, granted: granted)
+            }
             await CalendarManager.shared.checkCalendarAuthorization() // the agenda loads right away
             UpcomingEventMonitor.shared.evaluate()
         case .reminders:
-            _ = try? await EKEventStore().requestFullAccessToReminders()
-            await CalendarManager.shared.checkReminderAuthorization()
+            if let granted = try? await EKEventStore().requestFullAccessToReminders() {
+                EventKitAccess.record(.reminder, granted: granted)
+            }
+            await CalendarManager.shared.checkReminderAuthorization() // the reminders show right away
         case .location:
             await askLocation()
         case .bluetooth:

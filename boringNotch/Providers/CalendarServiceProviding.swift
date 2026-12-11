@@ -36,7 +36,8 @@ class CalendarService: CalendarServiceProviding {
     }
     
     private func hasAccess(to entityType: EKEntityType) -> Bool {
-        let status = EKEventStore.authorizationStatus(for: entityType)
+        // Hoverbird: not the bare class-level status — it can lag behind a grant (EventKitAccess).
+        let status = EventKitAccess.status(for: entityType)
         if #available(macOS 14.0, *) {
             return status == .fullAccess
         } else {

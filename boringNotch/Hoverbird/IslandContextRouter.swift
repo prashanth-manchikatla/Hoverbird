@@ -149,7 +149,7 @@ final class IslandContextRouter {
     nonisolated static func routesFirst(_ activity: IslandCompactActivity) -> Bool {
         switch activity {
         case .recording, .recordingCountdown, .timerRinging, .pill, .banner, .theaterSuggestion,
-             .updateOffer, .calendarSoon, .aiAttention:
+             .updateOffer, .permissionAlert, .calendarSoon, .aiAttention:
             return true
         case .cameraRecording, .timer, .order, .iPhoneActivity, .stopwatch, .monitor, .aiWorking,
              .aiUsage, .micMuted, .focus, .awake, .music:

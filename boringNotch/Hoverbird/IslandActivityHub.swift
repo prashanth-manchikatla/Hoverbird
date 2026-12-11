@@ -64,6 +64,8 @@ enum IslandCompactActivity: Equatable {
     case theaterSuggestion(TheaterSuggestion)
     /// "Hoverbird 1.2.0 is available" (UpdateChecker). Payload: the version.
     case updateOffer(String)
+    /// macOS switched off a permission Hoverbird had (PermissionHealth), with Fix.
+    case permissionAlert
     case timer
     case order(UUID)
     case iPhoneActivity(String)
@@ -124,6 +126,7 @@ final class IslandActivityHub: ObservableObject {
             MicCameraMonitor.shared.$micInUse.map { _ in () }.eraseToAnyPublisher(),
             Defaults.publisher(.micMutedIndicator).map { _ in () }.eraseToAnyPublisher(),
             UpdateChecker.shared.$offer.map { _ in () }.eraseToAnyPublisher(),
+            PermissionHealth.shared.$alertVisible.map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(sources)
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
@@ -215,6 +218,7 @@ final class IslandActivityHub: ObservableObject {
         if timers.isRinging { live.append(.timerRinging) }
         if let pill { live.append(.pill(pill)) }
         if let banner { live.append(.banner(banner)) }
+        if PermissionHealth.shared.alertVisible { live.append(.permissionAlert) }
         if let offer = CinemaSuggestion.shared.current { live.append(.theaterSuggestion(offer)) }
         if let update = UpdateChecker.shared.offer { live.append(.updateOffer(update.version)) }
         let mic = MicCameraMonitor.shared
@@ -244,7 +248,7 @@ final class IslandActivityHub: ObservableObject {
             // Secondary: next persistent activity, then music, then awake.
             let persistent = live.dropFirst().first { activity in
                 switch activity {
-                case .pill, .banner, .theaterSuggestion, .updateOffer, .recordingCountdown: return false
+                case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .recordingCountdown: return false
                 default: return true
                 }
             }
@@ -265,6 +269,7 @@ final class IslandActivityHub: ObservableObject {
         if case .banner = newSecondary { newSecondary = nil }
         if case .theaterSuggestion = newSecondary { newSecondary = nil }
         if case .updateOffer = newSecondary { newSecondary = nil }
+        if case .permissionAlert = newSecondary { newSecondary = nil }
 
         if newPrimary != primary || newSecondary != secondary {
             withAnimation(Defaults[.islandMotionStyle].interactive) {
