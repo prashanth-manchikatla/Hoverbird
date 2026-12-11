@@ -69,12 +69,18 @@ let selfUpdateTests = TestSuite("Self-update", [
         expectEqual(newest?.notes, "### Added\n- Two")
         expectNil(UpdateChecker.newest(in: []))
     },
-    test("GitHub's compare decides whether a source build is behind a release") {
-        expectEqual(UpdateChecker.sourceStatus(compareStatus: "ahead"), .behind, "the release has new commits")
-        expectEqual(UpdateChecker.sourceStatus(compareStatus: "identical"), .upToDate)
-        expectEqual(UpdateChecker.sourceStatus(compareStatus: "behind"), .upToDate, "main is past the release")
+    test("GitHub's compare tells a source build whether people who install Hoverbird have what it has") {
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: "ahead"), .behind, "the release has new commits: offer it")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: "identical"), .upToDate, "exactly the release")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: "behind"), .unreleased, "main is past the release: users don't have that yet")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: "identical", dirty: true), .unreleased, "uncommitted changes")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: "ahead", dirty: true), .custom, "updating would replace uncommitted changes")
         expectEqual(UpdateChecker.sourceStatus(compareStatus: "diverged"), .custom, "changes of your own")
-        expectEqual(UpdateChecker.sourceStatus(compareStatus: nil), .custom, "a commit GitHub doesn't know")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: nil, notFound: true), .notOnGitHub, "a commit GitHub doesn't know")
+        expectEqual(UpdateChecker.sourceStatus(compareStatus: nil), .custom, "an answer without a status")
+        expect(UpdateChecker.parityText(.upToDate, release: "1.0.0").contains("the same as Hoverbird 1.0.0"))
+        expect(UpdateChecker.parityText(.unreleased, release: "1.0.0").contains("aren't released yet"))
+        expect(UpdateChecker.parityText(.notOnGitHub, release: "1.0.0").contains("aren't on GitHub"))
     },
     test("only full lowercase commit hashes count") {
         expectEqual(UpdateChecker.validCommit("7f538cc0a1b2c3d4e5f60718293a4b5c6d7e8f90"), "7f538cc0a1b2c3d4e5f60718293a4b5c6d7e8f90")

@@ -95,9 +95,24 @@ with Hoverbird's release key rather than yours, and macOS would ask for every pe
    tells the updater where its password is), and swapped in; Hoverbird restarts. A Mac without a local
    identity gets one the first time (`Scripts/setup-signing.sh`; macOS asks for your password once).
 
-A build tells releases apart by commit (`HBSourceCommit`): it's offered a release only when the release has
-commits it doesn't — so a build of `main` isn't offered an older release, and a build with changes of its
-own sees the release in *Settings › About* but isn't reminded in the island.
+A build tells releases apart by commit (`HBSourceCommit`) and records whether it had uncommitted changes
+(`HBSourceDirty`). It's offered a release only when the release has commits it doesn't — so a build of `main`
+isn't offered an older release, and a build with changes of its own sees the release in *Settings › About*
+but isn't reminded in the island.
+
+### Does everyone have what you have?
+
+People who install Hoverbird get the latest release. *Settings › About › Updates* tells you how your build
+compares — the same as the latest release, changes that aren't released yet, or commits that aren't on
+GitHub — and so does this, with the list of what users don't have:
+
+```bash
+./Scripts/release-status.sh        # exit 0: everyone gets exactly what you're running
+```
+
+`./Scripts/build.sh --install` also says so when the build it installs has uncommitted changes or a
+commit that isn't on `main`. Don't install the release over your own build to compare: it's the same code,
+but signed with the release key, and macOS keeps permissions per key.
 
 ## Opening in Xcode
 
@@ -113,7 +128,7 @@ frameworks — is `Scripts/build.sh`.
 | `Vendor/` | Vendored Swift dependencies (see `Vendor/README.md`) |
 | `mediaremote-adapter/` | The MediaRemote adapter that sends media commands (required since macOS 15.4) |
 | `Resources/` | `Info.plist`, app icon, images |
-| `Scripts/` | `build.sh`, `setup-signing.sh`, `check.sh`, `test.sh`, `check-vendor.py`, `sbom.py`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`), `install.sh` (the one-command installer), `package-release.sh` (a release's zip, disk image and checksums); shared helpers in `Scripts/lib/` |
+| `Scripts/` | `build.sh`, `setup-signing.sh`, `check.sh`, `test.sh`, `check-vendor.py`, `sbom.py`, `make_icons.sh` (app icon from `Resources/Icon/AppIcon.svg`), `install.sh` (the one-command installer), `package-release.sh` (a release's zip, disk image and checksums), `release-status.sh` (does everyone have what you're running?); shared helpers in `Scripts/lib/` |
 | `Tests/` | Unit tests (`Tests/HoverbirdTests`), run by `Scripts/test.sh` |
 | `docs/` | Documentation and README assets |
 

@@ -28,6 +28,8 @@
 	<string>__SIGNING_DIR__</string>
 	<key>HBSourceCommit</key>
 	<string>__COMMIT__</string>
+	<key>HBSourceDirty</key>
+	<string>__DIRTY__</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
