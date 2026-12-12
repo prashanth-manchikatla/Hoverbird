@@ -22,6 +22,8 @@ struct IslandTuning: Codable {
     var cinemaDebug: Bool? = nil
     /// Write how "Open" on a notification went (Notification Center's structure, never text) to notifications-debug.txt.
     var notificationsDebug: Bool? = nil
+    /// Write what EventKit gives Hoverbird (access, calendars per account kind, event counts — never titles) to calendar-debug.txt.
+    var calendarDebug: Bool? = nil
 
     private static var cached = IslandTuning()
     private static var cachedDate: Date?

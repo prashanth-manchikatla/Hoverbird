@@ -173,6 +173,8 @@ extension IslandCompactActivity {
     var showsOverFullScreen: Bool {
         switch self {
         case .recording, .cameraRecording, .recordingCountdown, .timerRinging: return true
+        // A meeting starting can't wait for the film to end.
+        case .meetingAlert: return true
         // The offer to move a full-screen film into the Theater is for exactly this moment.
         case .theaterSuggestion: return true
         case .pill(let pill): return pill.urgent
@@ -183,7 +185,7 @@ extension IslandCompactActivity {
     /// Its own buttons are the point: hovering it doesn't open the island (a click elsewhere on it does).
     var keepsIslandClosedOnHover: Bool {
         switch self {
-        case .theaterSuggestion, .updateOffer, .permissionAlert: return true
+        case .theaterSuggestion, .updateOffer, .permissionAlert, .meetingAlert: return true
         default: return false
         }
     }

@@ -145,6 +145,8 @@ class CalendarManager: ObservableObject {
 
         // Update the local calendar objects that correspond to the selected ids
         selectedCalendars = allCalendars.filter { selectedCalendarIDs.contains($0.id) }
+        CalendarDebug.log("selection: \({ if case .all = Defaults[.calendarSelectionState] { return "all" } else { return "chosen" } }()) ids=\(selectedCalendarIDs.count)"
+                          + " calendars=\(allCalendars.count) (events \(eventCalendars.count), reminder lists \(reminderLists.count)) selected=\(selectedCalendars.count)")
     }
 
     func getCalendarSelected(_ calendar: CalendarModel) -> Bool {
@@ -176,6 +178,12 @@ class CalendarManager: ObservableObject {
         Defaults[.calendarSelectionState] = selectionState
         updateSelectedCalendars()
         await updateEvents()
+    }
+
+    /// Hoverbird: the Calendar section opened — fetch account changes now rather than at macOS's next sync.
+    func refreshSources() {
+        guard EventKitAccess.hasFullAccessToEvents else { return }
+        calendarService.refreshSources()
     }
 
     static func startOfDay(_ date: Date) -> Date {
