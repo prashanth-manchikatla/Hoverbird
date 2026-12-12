@@ -10,7 +10,8 @@ from a signed tag on `main`. Nobody uploads a build by hand.
    that isn't on `main`. Merge that first (a pull request each), so the release has everything you run.
 1. **Changelog.** Rename `## [Unreleased]` in `CHANGELOG.md` to `## [1.2.3] — YYYY-MM-DD` (and start a new,
    empty `[Unreleased]`). The workflow takes the release notes from that section — and Hoverbird shows
-   them to everyone in its update window (*What's New*), so write them for people who use it.
+   them to everyone in *Settings › About › Updates* (*What's New*; someone skipping versions sees every
+   release's notes since theirs), so write them for people who use it.
 2. **Merge it to `main`** through a pull request; CI (*Build*: checks, build, tests) must pass.
 3. **Tag the merged commit** with a signed, annotated tag, then push only the tag:
 
@@ -35,8 +36,8 @@ from a signed tag on `main`. Nobody uploads a build by hand.
      the SBOM, creates the release as a draft, attaches the files and publishes it. Published releases are
      immutable.
 
-   Within a day every Hoverbird sees the release: the island offers it, *What's New* shows your notes, and
-   **Update Now** installs it (copies from a release download the zip; builds of their own build the tag).
+   Within a day every Hoverbird sees the release: the island offers it, *What's New* opens Settings › About
+   with your notes and **Update Now** right below them, which installs it (copies from a release download the zip; builds of their own build the tag).
    The one-line installer (`releases/latest/download/install.sh`) installs final releases, not
    pre-releases.
 5. **Check it:**

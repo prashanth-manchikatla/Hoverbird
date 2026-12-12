@@ -271,8 +271,9 @@ Then grant the permissions you want (see below). Hoverbird starts at login from 
 
 Hoverbird updates itself. Once a day it asks GitHub whether there's a newer release (a check that can't get
 through — no network yet after waking, say — is tried again within minutes); when there is, the
-island says **"Hoverbird 1.2.0 is available"** — *What's New* shows the release notes and **Update Now**,
-which downloads it, checks it, swaps it in and restarts Hoverbird, in under a minute. Your settings and
+island says **"Hoverbird 1.2.0 is available"** — *What's New* opens *Settings › About › Updates*, which shows
+what's new (every release since yours) with **Update Now** right below it (*Check for New Releases* there
+looks any time). Update Now downloads it, checks it, swaps it in and restarts Hoverbird, in under a minute. Your settings and
 permissions stay as they are: every release is signed with the same Hoverbird release key, so macOS
 recognises the new version as the same app. *Later* reminds you again in three days, *Skip This Version*
 doesn't; the menu bar menu and *Settings › About › Updates* have the update too, and the daily check can

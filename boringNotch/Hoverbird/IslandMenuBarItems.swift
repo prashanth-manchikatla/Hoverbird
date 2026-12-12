@@ -24,7 +24,7 @@ struct IslandMenuBarItems: View {
             Divider()
         }
         if let release = updates.available {
-            Button("Update Hoverbird to \(release.version)…") { UpdateWindow.show() }
+            Button("Update Hoverbird to \(release.version)…") { UpdateChecker.showInSettings() }
             Divider()
         }
         Button(pin.pinned ? "📌 Unpin Island" : "Pin Island Open") {

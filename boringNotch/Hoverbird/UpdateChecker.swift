@@ -4,10 +4,11 @@
 //
 //  Once a day Hoverbird asks GitHub whether a newer release exists. When there is one, the island
 //  offers it ("Hoverbird 1.2.0 is available" — again three days after Later, until you update or skip
-//  that version), the menu bar menu and Settings › About show it, and "What's New" opens the update
-//  window (UpdateWindow) with the release notes and Update Now, which installs it and restarts
-//  (UpdateInstaller: a copy from a release downloads the next one ready-made; a copy you built
-//  yourself builds it from source). Nothing is downloaded or installed until you click Update Now.
+//  that version), the menu bar menu and Settings › About show it, and "What's New" opens Settings ›
+//  About — the release notes (every release since yours) with Update Now right under them
+//  (UpdateDetailsView), which installs it and restarts (UpdateInstaller: a copy from a release
+//  downloads the next one ready-made; a copy you built yourself builds it from source). Nothing is
+//  downloaded or installed until you click Update Now.
 //
 //  Which builds are compared: a release build (HBReleaseVersion, set by the release workflow) by
 //  version; a build made from source by its commit (HBSourceCommit) — GitHub says whether the newest
@@ -232,6 +233,24 @@ final class UpdateChecker: ObservableObject {
         return best?.1
     }
 
+    /// Pure (tested): the notes of every release newer than `current` (pre-releases only for a
+    /// pre-release), newest first, each under its version — so someone on 1.0.3 offered 1.1.1 also
+    /// reads what 1.1.0 added. One release: its notes as they are.
+    nonisolated static func notesSince(in releases: [[String: Any]], newerThan current: ReleaseVersion, limit: Int = 6) -> String {
+        var newer: [(ReleaseVersion, Release)] = []
+        for entry in releases {
+            guard let (version, release) = release(from: entry) else { continue }
+            if version.isPrerelease && !current.isPrerelease { continue }
+            guard version > current else { continue }
+            newer.append((version, release))
+        }
+        newer.sort { $0.0 > $1.0 }
+        guard newer.count > 1 else { return newer.first?.1.notes ?? "" }
+        return newer.prefix(limit)
+            .map { "## Hoverbird \($0.1.version)\n\n\($0.1.notes.trimmingCharacters(in: .whitespacesAndNewlines))" }
+            .joined(separator: "\n\n")
+    }
+
     /// The newest release of all (pre-releases too: someone building from source follows main,
     /// which is ahead of every release). For a build made from source.
     nonisolated static func newest(in releases: [[String: Any]]) -> Release? {
@@ -362,6 +381,8 @@ final class UpdateChecker: ObservableObject {
             var sourceNote: String?
             if let current {
                 found = Self.newest(in: releases, newerThan: current)
+                // Skipping versions? What's New lists every one of them, not only the newest.
+                found?.notes = Self.notesSince(in: releases, newerThan: current)
             } else if let commit, let newest = Self.newest(in: releases) {
                 let (code, comparison) = try await Self.getJSONWithStatus("\(Self.apiBase)/compare/\(commit)...\(newest.tag)?per_page=1",
                                                                           session: session)
@@ -459,10 +480,14 @@ final class UpdateChecker: ObservableObject {
         offer = nil
     }
 
-    /// "What's New" in the island: the update window.
+    /// "What's New" in the island (or the menu bar): Settings › About, where the notes and Update Now are.
     func openOffer() {
         dismissOffer()
-        UpdateWindow.show()
+        Self.showInSettings()
+    }
+
+    static func showInSettings() {
+        SettingsWindowController.shared.showWindow(page: "About")
     }
 
     /// "Skip This Version" in the update window.
@@ -498,29 +523,19 @@ struct UpdatesSettingsSection: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-            if let release = updates.available {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Hoverbird \(release.version) is available")
-                        if updates.availableReplacesChanges {
-                            Text("Your build has changes that aren't in this release; updating replaces them.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Button(installer.isWorking ? "Show Progress…" : "What's New…") { UpdateWindow.show() }
-                        .accessibilityIdentifier("updates.whatsNew")
-                }
-            }
             HStack {
                 Text(updates.lastResult ?? (lastUpdateCheck == .distantPast
                      ? "Not checked yet"
                      : "Last checked \(lastUpdateCheck.formatted(date: .abbreviated, time: .shortened))"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(updates.checking ? "Checking…" : "Check now") { Task { await updates.check(announce: false) } }
-                    .disabled(updates.checking)
+                Button(updates.checking ? "Checking…" : "Check for New Releases") { Task { await updates.check(announce: false) } }
+                    .disabled(updates.checking || installer.isWorking)
+                    .accessibilityIdentifier("updates.check")
+            }
+            // What's new, and Update Now right under it (the release being installed while one runs).
+            if let release = installer.isWorking ? (installer.release ?? updates.available) : updates.available {
+                UpdateDetailsView(release: release)
             }
             Defaults.Toggle("Check for updates once a day", key: .checkForUpdates)
             if let filesSize, filesSize > 0, !installer.isWorking {
