@@ -16,8 +16,13 @@ struct IslandMenuBarItems: View {
     @ObservedObject private var mic = MicCameraMonitor.shared
     @ObservedObject private var drives = DrivesMonitor.shared
     @ObservedObject private var updates = UpdateChecker.shared
+    @ObservedObject private var health = PermissionHealth.shared
 
     var body: some View {
+        if !health.lost.isEmpty {
+            Button("Fix Hoverbird's Permissions (\(PermissionHealth.names(health.lost)))…") { health.fix() }
+            Divider()
+        }
         if let release = updates.available {
             Button("Update Hoverbird to \(release.version)…") { UpdateWindow.show() }
             Divider()

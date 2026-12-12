@@ -64,7 +64,8 @@ class CalendarManager: ObservableObject {
     }
 
     func checkCalendarAuthorization() async {
-        let status = EKEventStore.authorizationStatus(for: .event)
+        // Hoverbird: not the bare class-level status — it can lag behind a grant (EventKitAccess).
+        let status = EventKitAccess.status(for: .event)
         DispatchQueue.main.async {
             print("📅 Current calendar authorization status: \(status)")
             self.calendarAuthorizationStatus = status
@@ -76,6 +77,7 @@ class CalendarManager: ObservableObject {
                 self.calendarAuthorizationStatus = .notDetermined
                 return
             }
+            EventKitAccess.record(.event, granted: granted)
             self.calendarAuthorizationStatus = granted ? .fullAccess : .denied
             if granted {
                 await reloadCalendarAndReminderLists()
@@ -101,7 +103,8 @@ class CalendarManager: ObservableObject {
     }
     
     func checkReminderAuthorization() async {
-        let status = EKEventStore.authorizationStatus(for: .reminder)
+        // Hoverbird: not the bare class-level status — it can lag behind a grant (EventKitAccess).
+        let status = EventKitAccess.status(for: .reminder)
         DispatchQueue.main.async {
             print("📅 Current reminder authorization status: \(status)")
             self.reminderAuthorizationStatus = status
@@ -113,6 +116,7 @@ class CalendarManager: ObservableObject {
                 self.reminderAuthorizationStatus = .notDetermined
                 return
             }
+            EventKitAccess.record(.reminder, granted: granted)
             self.reminderAuthorizationStatus = granted ? .fullAccess : .denied
             if granted {
                 await reloadCalendarAndReminderLists()

@@ -316,6 +316,9 @@ Details, options and troubleshooting: **[docs/building.md](docs/building.md)**.
 
 Hoverbird asks only for what a feature needs, and every feature works on its own.
 
+If macOS ever switches one off again — after an update or a reinstall signed differently, a reset in
+System Settings — Hoverbird says so in the island with **Fix**, instead of the feature quietly stopping.
+
 | Permission | Used for |
 |---|---|
 | Accessibility | Notification mirroring, media fallbacks, window snapping, ⌘C ⌘C, paste |

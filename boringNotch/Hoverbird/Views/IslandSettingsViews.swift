@@ -1177,7 +1177,7 @@ struct PermissionsSettings: View {
     }
 
     private static var calendarGranted: Bool {
-        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+        EventKitAccess.hasFullAccessToEvents
     }
 
     private func open(_ anchor: String) {

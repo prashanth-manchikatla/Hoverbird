@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-12
+
+### Added
+
+- **Hoverbird tells you when macOS switches off a permission it had** — after an update or a reinstall
+  signed differently, a reset in System Settings, or macOS itself — instead of features quietly stopping (the
+  Netflix poster reads the playing title with Accessibility; without it the island just showed the Netflix
+  tile). The island names what's off, what it's for and why, with **Fix**, which opens the setup screen; the
+  menu bar menu has Fix too. Permissions you never gave are never mentioned, *Later* isn't repeated for the
+  same ones, and *Settings › Permissions* turns it off.
+
+### Fixed
+
+- **Allowing Reminders (or Calendars) in Settings › Permissions did nothing visible:** macOS granted it, but
+  the row never ticked off, every *Allow* asked again, and the reminders didn't show until Hoverbird restarted —
+  EventKit kept reporting the status from before the grant. What macOS answered now counts right away, in the
+  setup screen, the agenda and the reminders.
+
 ## [1.0.1] — 2026-12-11
 
 ### Changed
@@ -321,7 +339,8 @@ into an iPhone-style Dynamic Island for the MacBook notch.
 
 - boring.notch's Sparkle updater, XPC helper and Xcode project (Hoverbird builds with `Scripts/build.sh`).
 
-[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.2
 [1.0.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.1
 [1.0.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0
 [1.0.0-beta.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0-beta.1
