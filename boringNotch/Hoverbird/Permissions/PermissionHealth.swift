@@ -28,7 +28,7 @@ import SwiftUI
 extension Defaults.Keys {
     /// The permissions Hoverbird has had (raw values): one of them missing now means macOS switched it off.
     static let permissionsHad = Key<[String]>("permissionsHad", default: [])
-    /// The key that signed the copy that ran last ("cert:<sha1>" or "adhoc:<cdhash>").
+    /// The key that signed the copy that ran last ("cert:<sha256>" or "adhoc:<cdhash>").
     static let lastSigningIdentity = Key<String>("lastSigningIdentity", default: "")
     /// Say so in the island when macOS switches off a permission Hoverbird had.
     static let permissionAlerts = Key<Bool>("permissionAlerts", default: true)
@@ -178,7 +178,7 @@ final class PermissionHealth: ObservableObject {
         ]
     }
 
-    /// "cert:<SHA-1 of the signing certificate>", or "adhoc:<code directory hash>" for an ad-hoc build
+    /// "cert:<SHA-256 of the signing certificate>", or "adhoc:<code directory hash>" for an ad-hoc build
     /// (every ad-hoc build is a different app to macOS); empty when it can't be read.
     nonisolated static func signingIdentity() -> String {
         var code: SecCode?
@@ -191,7 +191,7 @@ final class PermissionHealth: ObservableObject {
         if let certificates = dictionary[kSecCodeInfoCertificates as String] as? [SecCertificate],
            let leaf = certificates.first {
             let der = SecCertificateCopyData(leaf) as Data
-            return "cert:" + Insecure.SHA1.hash(data: der).map { String(format: "%02x", $0) }.joined()
+            return "cert:" + SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
         }
         if let unique = dictionary[kSecCodeInfoUnique as String] as? Data {
             return "adhoc:" + unique.map { String(format: "%02x", $0) }.joined()
@@ -202,7 +202,11 @@ final class PermissionHealth: ObservableObject {
     // MARK: Decisions (pure, tested)
 
     nonisolated static func identityChanged(previous: String, current: String) -> Bool {
-        !previous.isEmpty && !current.isEmpty && previous != current
+        guard !previous.isEmpty, !current.isEmpty, previous != current else { return false }
+        // A certificate fingerprint of another length is the old SHA-1 form (test builds before 1.0.2),
+        // not another key: can't tell, so not "changed".
+        if previous.hasPrefix("cert:"), current.hasPrefix("cert:"), previous.count != current.count { return false }
+        return true
     }
 
     /// Alert only about something you haven't said Later to.

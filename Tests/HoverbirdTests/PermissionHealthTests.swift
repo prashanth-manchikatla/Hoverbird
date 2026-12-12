@@ -45,6 +45,9 @@ let permissionHealthTests = TestSuite("Permission health", [
         expect(!PermissionHealth.identityChanged(previous: "cert:824c", current: "cert:824c"))
         expect(!PermissionHealth.identityChanged(previous: "", current: "cert:824c"), "first run with this check")
         expect(!PermissionHealth.identityChanged(previous: "cert:824c", current: ""), "couldn't read it")
+        let sha1 = "cert:" + String(repeating: "a", count: 40), sha256 = "cert:" + String(repeating: "b", count: 64)
+        expect(!PermissionHealth.identityChanged(previous: sha1, current: sha256), "the old SHA-1 form isn't another key")
+        expect(PermissionHealth.identityChanged(previous: "adhoc:1234", current: sha256), "ad hoc → a real key")
         let mine = PermissionHealth.signingIdentity()
         expect(mine.hasPrefix("adhoc:") || mine.hasPrefix("cert:"), "this test binary's own signature: \(mine)")
     },
