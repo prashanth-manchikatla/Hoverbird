@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.3] — 2026-12-12
+
+### Fixed
+
+- **A Mac that sleeps a lot could hear about a new version days late, or not at all:** Hoverbird looked
+  every six hours, and a look that found no network (just after waking, say) waited for the next one. It now
+  looks a minute after the Mac wakes and every hour (asking GitHub only once a day), and a check that fails
+  — automatic or *Check Now* — is tried again after 10 minutes, then 20, 40, 80, at most every two hours,
+  until one works.
+- **The island's alerts went by too fast:** the alert about a permission macOS switched off stayed 20
+  seconds and came only once per run, so it was easily missed. It now stays a minute (as long as the pointer
+  is on it) and comes back half an hour later while the permission is still off, until you press *Later*.
+  The update offer stays 30 seconds instead of 15.
+
 ## [1.0.2] — 2026-12-12
 
 ### Added

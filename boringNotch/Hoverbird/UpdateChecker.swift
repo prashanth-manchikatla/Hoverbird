@@ -135,11 +135,16 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var lastResult: String?
 
     private var timer: Timer?
+    private var wakeObserver: NSObjectProtocol?
+    private var retryTask: Task<Void, Never>?
+    /// Checks that failed in a row (no network after waking, GitHub down…), and when the last one did.
+    private var failures = 0
+    private var lastFailure: Date = .distantPast
     private var offerHideTask: Task<Void, Never>?
     private var offerRetryTask: Task<Void, Never>?
 
-    /// How long the island offer stays.
-    static let offerShownFor: TimeInterval = 15
+    /// How long the island offer stays (the pointer on it keeps it).
+    nonisolated static let offerShownFor: TimeInterval = 30
 
     /// This build's release version (HBReleaseVersion, written by the release workflow). Nil for a
     /// build you made yourself ("dev").
@@ -265,19 +270,59 @@ final class UpdateChecker: ObservableObject {
     func start() {
         timer?.invalidate()
         announceFinishedUpdate()
-        // A first look shortly after launch, then every few hours (each one checks at most once a day).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.checkIfDue() }
-        let timer = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkIfDue() }
+        // A first look shortly after launch, then hourly; GitHub is asked only once a check is due (a day
+        // after the last one that worked) — so a Mac that sleeps through the timer still hears soon.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { MainActor.assumeIsolated { UpdateChecker.shared.checkIfDue() } }
+        let timer = Timer(timeInterval: 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { UpdateChecker.shared.checkIfDue() }
         }
-        timer.tolerance = 600
+        timer.tolerance = 300
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        // Just after waking there's often no network yet: look a minute later.
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { MainActor.assumeIsolated { UpdateChecker.shared.checkIfDue() } }
+        }
     }
 
     private func checkIfDue() {
-        guard Defaults[.checkForUpdates], Date().timeIntervalSince(Defaults[.lastUpdateCheck]) > 23 * 3600 else { return }
+        guard Defaults[.checkForUpdates],
+              Self.isDue(now: Date(), lastSuccess: Defaults[.lastUpdateCheck], lastFailure: lastFailure, failures: failures) else { return }
         Task { await check(announce: true) }
+    }
+
+    /// Due a day after the last check that worked (23 h, so a daily rhythm doesn't drift). After a failed
+    /// one — automatic or Check Now — as soon as its retry delay has passed, until one works.
+    nonisolated static func isDue(now: Date, lastSuccess: Date, lastFailure: Date, failures: Int) -> Bool {
+        if failures > 0 { return now.timeIntervalSince(lastFailure) >= retryDelay(failures: failures) }
+        return now.timeIntervalSince(lastSuccess) > 23 * 3600
+    }
+
+    /// After a failed check: 10 minutes, then 20, 40, 80 — at most two hours.
+    nonisolated static func retryDelay(failures: Int) -> TimeInterval {
+        guard failures > 0 else { return 0 }
+        return min(10 * 60 * pow(2, Double(min(failures, 8) - 1)), 2 * 3600)
+    }
+
+    /// A check that didn't get an answer: say so, and try again after the retry delay (not a day later).
+    private func failed(_ reason: String) {
+        lastResult = reason + (Defaults[.checkForUpdates] ? " — trying again soon" : "")
+        failures += 1
+        lastFailure = Date()
+        retryTask?.cancel()
+        let delay = Self.retryDelay(failures: failures)
+        retryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay + 5))
+            guard !Task.isCancelled else { return }
+            self?.checkIfDue()
+        }
+    }
+
+    private func noteSuccess() {
+        failures = 0
+        lastFailure = .distantPast
+        retryTask?.cancel()
     }
 
     /// Just restarted into an update: say so once.
@@ -309,7 +354,7 @@ final class UpdateChecker: ObservableObject {
         defer { session.finishTasksAndInvalidate() }
         do {
             guard let releases = try await Self.getJSON("\(Self.apiBase)/releases?per_page=20", session: session) as? [[String: Any]] else {
-                lastResult = "Couldn't check for updates (GitHub answered unexpectedly)"
+                failed("Couldn't check for updates (GitHub answered unexpectedly)")
                 return
             }
             var found: Release?
@@ -321,7 +366,7 @@ final class UpdateChecker: ObservableObject {
                 let (code, comparison) = try await Self.getJSONWithStatus("\(Self.apiBase)/compare/\(commit)...\(newest.tag)?per_page=1",
                                                                           session: session)
                 guard code == 200 || code == 404 else {
-                    lastResult = "Couldn't compare your build with Hoverbird \(newest.version) (GitHub answered \(code))"
+                    failed("Couldn't compare your build with Hoverbird \(newest.version) (GitHub answered \(code))")
                     return
                 }
                 let status = Self.sourceStatus(compareStatus: (comparison as? [String: Any])?["status"] as? String,
@@ -334,6 +379,7 @@ final class UpdateChecker: ObservableObject {
                 sourceNote = found == nil ? Self.parityText(status, release: newest.version) : nil
             }
             Defaults[.lastUpdateCheck] = Date()
+            noteSuccess()
             available = found
             availableReplacesChanges = replacesChanges
             if let found {
@@ -350,7 +396,7 @@ final class UpdateChecker: ObservableObject {
                 lastResult = sourceNote ?? "You have the latest version"
             }
         } catch {
-            lastResult = "Couldn't check for updates (\(error.localizedDescription))"
+            failed("Couldn't check for updates (\(error.localizedDescription))")
         }
     }
 

@@ -7,12 +7,13 @@
 //  quietly stopping. (The Netflix poster reads the playing title with Accessibility: without it the
 //  island just shows the Netflix tile, and nothing said why.)
 //
-//  It remembers which permissions Hoverbird has had. When one of them is gone, the island says so once
-//  per run, with Fix: the setup screen, where Allow All asks for exactly what's missing. Permissions you
-//  never gave are never mentioned. It also remembers which key signed the copy that ran last, so it can
-//  say why: "this copy is signed differently". Checks are cheap status reads (no dialogs) 20 seconds
-//  after launch, every 30 minutes and whenever Hoverbird comes to the front. Settings › Permissions
-//  turns the alert off.
+//  It remembers which permissions Hoverbird has had. When one of them is gone, the island says so for a
+//  minute (as long as the pointer is on it), with Fix: the setup screen, where Allow All asks for exactly
+//  what's missing. Missed, it comes back half an hour later while the permission is still off — until
+//  you say Later. Permissions you never gave are never mentioned. It also remembers which key signed the
+//  copy that ran last, so it can say why: "this copy is signed differently". Checks are cheap status
+//  reads (no dialogs) 20 seconds after launch, every 30 minutes and whenever Hoverbird comes to the
+//  front. Settings › Permissions turns the alert off.
 //
 
 import AppKit
@@ -44,7 +45,10 @@ final class PermissionHealth: ObservableObject {
     nonisolated static let watched: [HoverbirdPermission] = [
         .accessibility, .screenRecording, .camera, .microphone, .calendars, .reminders, .bluetooth,
     ]
-    static let alertShownFor: TimeInterval = 20
+    /// How long the alert stays in the island (the pointer on it keeps it).
+    nonisolated static let alertShownFor: TimeInterval = 60
+    /// A missed alert comes back this much later while the permission is still off (unless Later).
+    nonisolated static let alertAgainAfter: TimeInterval = 30 * 60
 
     /// Hoverbird had these and macOS has switched them off.
     @Published private(set) var lost: [HoverbirdPermission] = []
@@ -53,7 +57,8 @@ final class PermissionHealth: ObservableObject {
     /// The island is showing the alert right now.
     @Published private(set) var alertVisible = false
 
-    private var alertedThisRun = false
+    /// When the island last showed the alert (this run).
+    private var lastAlert: Date = .distantPast
     private var checking = false
     private var timer: Timer?
     private var hideTask: Task<Void, Never>?
@@ -106,7 +111,8 @@ final class PermissionHealth: ObservableObject {
             return
         }
         let declined = Set(Defaults[.permissionsAlertDeclined])
-        if Defaults[.permissionAlerts], !alertedThisRun, Self.worthAlerting(lost: lost, declined: declined) {
+        if Defaults[.permissionAlerts], !alertVisible, Self.worthAlerting(lost: lost, declined: declined),
+           Self.alertDue(now: Date(), lastShown: lastAlert) {
             presentAlert()
         }
     }
@@ -117,16 +123,23 @@ final class PermissionHealth: ObservableObject {
         retryTask?.cancel()
         // Not over a full-screen video: check again a bit later (it may be fine by then).
         if CinemaMode.shared.isActive {
-            retryTask = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(120))
-                guard !Task.isCancelled else { return }
-                await PermissionHealth.shared.check()
-            }
+            checkAgain(after: 120)
             return
         }
-        alertedThisRun = true
+        lastAlert = Date()
         alertVisible = true
         hideLater(after: Self.alertShownFor)
+        // Still off half an hour from now (the alert went unseen, or Fix wasn't finished): it comes back.
+        checkAgain(after: Self.alertAgainAfter + 5)
+    }
+
+    private func checkAgain(after seconds: TimeInterval) {
+        retryTask?.cancel()
+        retryTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            await PermissionHealth.shared.check()
+        }
     }
 
     /// The pointer on the alert keeps it.
@@ -149,7 +162,8 @@ final class PermissionHealth: ObservableObject {
         if alertVisible { alertVisible = false }
     }
 
-    /// "Fix": the setup screen, where Allow All asks for what's missing.
+    /// "Fix": the setup screen, where Allow All asks for what's missing. (Left unfinished, the alert
+    /// comes back with the next check that's due.)
     func fix() {
         dismiss()
         PermissionsSetupWindow.show()
@@ -207,6 +221,11 @@ final class PermissionHealth: ObservableObject {
         // not another key: can't tell, so not "changed".
         if previous.hasPrefix("cert:"), current.hasPrefix("cert:"), previous.count != current.count { return false }
         return true
+    }
+
+    /// First time this run, or again half an hour after the last one (it may have gone unseen).
+    nonisolated static func alertDue(now: Date, lastShown: Date) -> Bool {
+        now.timeIntervalSince(lastShown) >= alertAgainAfter
     }
 
     /// Alert only about something you haven't said Later to.

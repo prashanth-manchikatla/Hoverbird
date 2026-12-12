@@ -240,6 +240,29 @@ let selfUpdateTests = TestSuite("Self-update", [
         expect(UpdateChecker.remindAfterLater > 2.5 * 24 * 3600 && UpdateChecker.remindAfterLater <= 3 * 24 * 3600,
                "Later: about three days (a bit less, so the daily check that falls on day three counts)")
         expect(UpdateChecker.remindAfterUnanswered < 23 * 3600, "unanswered: the next daily check (23 h apart)")
+        expect(UpdateChecker.offerShownFor >= 30, "the island offer stays long enough to read: \(UpdateChecker.offerShownFor) s")
+    },
+    test("checks: a day after one that worked; a failed one again in 10, 20, 40, 80 minutes, then every two hours") {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let hour: TimeInterval = 3600
+        expect(!UpdateChecker.isDue(now: now, lastSuccess: now.addingTimeInterval(-22 * hour), lastFailure: .distantPast, failures: 0),
+               "checked 22 hours ago")
+        expect(UpdateChecker.isDue(now: now, lastSuccess: now.addingTimeInterval(-24 * hour), lastFailure: .distantPast, failures: 0),
+               "a day ago (a Mac that slept through it: the next hourly look, or a minute after waking)")
+        expect(UpdateChecker.isDue(now: now, lastSuccess: .distantPast, lastFailure: .distantPast, failures: 0), "never checked")
+        expectEqual(UpdateChecker.retryDelay(failures: 0), 0)
+        expectEqual(UpdateChecker.retryDelay(failures: 1), 10 * 60)
+        expectEqual(UpdateChecker.retryDelay(failures: 2), 20 * 60)
+        expectEqual(UpdateChecker.retryDelay(failures: 4), 80 * 60)
+        expectEqual(UpdateChecker.retryDelay(failures: 5), 2 * hour, "at most two hours")
+        expectEqual(UpdateChecker.retryDelay(failures: 500), 2 * hour, "offline for weeks")
+        let failedAt = now.addingTimeInterval(-9 * 60)
+        expect(!UpdateChecker.isDue(now: now, lastSuccess: .distantPast, lastFailure: failedAt, failures: 1), "failed 9 minutes ago")
+        expect(UpdateChecker.isDue(now: now.addingTimeInterval(60), lastSuccess: .distantPast, lastFailure: failedAt, failures: 1),
+               "10 minutes after it failed")
+        expect(UpdateChecker.isDue(now: now.addingTimeInterval(60), lastSuccess: now.addingTimeInterval(-hour), lastFailure: failedAt,
+                                   failures: 1),
+               "a Check Now that failed is tried again too, though the last check that worked was recent")
     },
     test("release notes: headings, bullets with wrapped lines, paragraphs") {
         let notes = """
