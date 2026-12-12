@@ -9,6 +9,13 @@ import AppKit
 import SwiftUI
 import Defaults
 
+/// Hoverbird: a Settings page someone asked for ("About" for an update); SettingsView takes it once.
+@MainActor
+final class SettingsNavigator: ObservableObject {
+    static let shared = SettingsNavigator()
+    @Published var request: String?
+}
+
 class SettingsWindowController: NSWindowController {
     static let shared = SettingsWindowController()
     
@@ -58,6 +65,12 @@ class SettingsWindowController: NSWindowController {
         window.delegate = self
     }
     
+    /// Hoverbird: open Settings on a page (its name in the sidebar list, e.g. "About").
+    func showWindow(page: String) {
+        SettingsNavigator.shared.request = page
+        showWindow()
+    }
+
     func showWindow() {
         // Set app to regular mode first
         NSApp.setActivationPolicy(.regular)

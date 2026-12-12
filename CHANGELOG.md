@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-12
+
+### Fixed
+
+- **Update Now was nowhere to be seen.** *What's New* opened a separate update window, and Hoverbird — which
+  runs without a Dock icon — often put it behind other apps or on another desktop, so the button to install
+  the update never showed up. Everything is now in *Settings › About › Updates*: **Check for New Releases**,
+  then what's new in the release, then **Update Now** right below it, with the progress in the same place.
+  The island's *What's New* and the menu bar's *Update Hoverbird…* open that page.
+- **Skipped a version or two? What's New shows everything you're getting**, newest first — not only the
+  notes of the newest release.
+
 ## [1.1.1] — 2026-12-12
 
 ### Security

@@ -10,6 +10,20 @@ import Security
 @testable import Hoverbird
 
 let updateCheckerTests = TestSuite("Update check", [
+    test("What's New lists every release since yours, newest first; one release as it is") {
+        func entry(_ tag: String, _ body: String, draft: Bool = false) -> [String: Any] {
+            ["tag_name": tag, "html_url": "https://github.com/x/y/releases/tag/\(tag)", "draft": draft, "body": body]
+        }
+        let releases = [entry("v1.1.0", "### Added\n- Meeting alerts\n"), entry("v1.1.1", "### Security\n- Join links\n"),
+                        entry("v1.0.3", "### Fixed\n- Older\n"), entry("v1.2.0-beta.1", "beta"), entry("v1.1.2", "draft", draft: true)]
+        let notes = UpdateChecker.notesSince(in: releases, newerThan: ReleaseVersion("1.0.3")!)
+        expectEqual(notes, "## Hoverbird 1.1.1\n\n### Security\n- Join links\n\n## Hoverbird 1.1.0\n\n### Added\n- Meeting alerts")
+        expectEqual(UpdateChecker.notesSince(in: releases, newerThan: ReleaseVersion("1.1.0")!), "### Security\n- Join links\n",
+                    "one newer release: its notes untouched")
+        expectEqual(UpdateChecker.notesSince(in: releases, newerThan: ReleaseVersion("1.1.1")!), "", "nothing newer (no beta, no draft)")
+        expect(UpdateChecker.notesSince(in: releases, newerThan: ReleaseVersion("1.1.1-beta.1")!).contains("beta"),
+               "a beta is told about newer betas")
+    },
     test("versions sort like semantic versioning") {
         let order = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11",
                      "1.0.0-rc.1", "1.0.0", "1.0.1", "1.1.0", "2.0.0"]

@@ -171,6 +171,12 @@ struct SettingsView: View {
         .background(Color(NSColor.windowBackgroundColor))
         .tint(.effectiveAccent)
         .id(accentColorUpdateTrigger)
+        // Hoverbird: another part of the app asked for a page (the island's update offer → About).
+        .onReceive(SettingsNavigator.shared.$request) { page in
+            guard let page else { return }
+            selectedTab = page
+            SettingsNavigator.shared.request = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("AccentColorChanged"))) { _ in
             accentColorUpdateTrigger = UUID()
         }

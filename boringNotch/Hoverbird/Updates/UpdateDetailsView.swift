@@ -1,117 +1,53 @@
 //
-//  UpdateWindow.swift
+//  UpdateDetailsView.swift
 //  Hoverbird
 //
-//  The update window: what's new in the release, and Update Now — which installs it and restarts
-//  (UpdateInstaller: downloaded ready-made, or built from source for a copy you built yourself) — or
-//  Later (offered again in three days) / Skip This Version. While it works it shows each step; it can be
-//  closed meanwhile (the update carries on) and opened again from Settings › About or the menu bar.
+//  Settings › About › Updates, right under "Check for New Releases": what's new in the release on
+//  offer (every release since yours), and Update Now just below it — which installs it and restarts
+//  (UpdateInstaller: downloaded ready-made, or built from source for a copy you built yourself). While
+//  it works it shows each step in the same place; Settings can be closed meanwhile (the update carries
+//  on) and opened again from the island, the menu bar or Settings › About.
+//
+//  (It used to be a separate window. Hoverbird runs without a Dock icon, and that window opened behind
+//  other apps or on another Space, so Update Now was nowhere to be seen; Settings brings itself forward.)
 //
 
 import AppKit
+import Defaults
 import SwiftUI
 
-@MainActor
-enum UpdateWindow {
-    private static var window: NSWindow?
-
-    static func show() {
-        if let window {
-            NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
-                              styleMask: [.titled, .closable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.title = "Update Hoverbird"
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.isReleasedWhenClosed = false
-        window.isRestorable = false
-        window.identifier = NSUserInterfaceItemIdentifier("UpdateWindow")
-        window.contentView = NSHostingView(rootView: UpdateView { UpdateWindow.close() })
-        window.center()
-        self.window = window
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    static func close() {
-        window?.close()
-        window = nil
-    }
-}
-
-struct UpdateView: View {
-    let close: () -> Void
+struct UpdateDetailsView: View {
+    let release: UpdateChecker.Release
     @ObservedObject private var updates = UpdateChecker.shared
     @ObservedObject private var installer = UpdateInstaller.shared
-
-    /// The release being installed, else the one on offer.
-    private var release: UpdateChecker.Release? { installer.release.flatMap { installer.phase == .idle ? nil : $0 } ?? updates.available }
+    @Default(.skippedUpdate) private var skippedUpdate
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
-            if let release {
-                notes(release)
-                status(release)
-                buttons(release)
-            } else {
-                Text("You have the latest version of Hoverbird.")
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                HStack {
-                    Spacer()
-                    Button("Close", action: close).keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 34)
-        .padding(.bottom, 20)
-        .frame(width: 520, height: 600)
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 60, height: 60)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(release == nil ? "Hoverbird is up to date" : "A new version of Hoverbird is available")
-                    .font(.system(size: 17, weight: .semibold))
-                if let release {
-                    Text("Hoverbird \(release.version) · you have \(UpdateChecker.currentDescription)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-        }
-    }
-
-    private func notes(_ release: UpdateChecker.Release) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("What's New").font(.system(size: 13, weight: .semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Hoverbird \(release.version) is available")
+                    .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Link("View on GitHub", destination: release.page).font(.system(size: 12))
             }
+            Text("What's New").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             ScrollView {
                 ReleaseNotesView(markdown: release.notes)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }
+            .frame(height: 220)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+            .accessibilityIdentifier("updates.notes")
+            status
+            buttons
         }
-        .frame(maxHeight: .infinity)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
-    private func status(_ release: UpdateChecker.Release) -> some View {
+    private var status: some View {
         switch installer.phase {
         case .idle:
             VStack(alignment: .leading, spacing: 4) {
@@ -153,66 +89,51 @@ struct UpdateView: View {
     }
 
     @ViewBuilder
-    private func buttons(_ release: UpdateChecker.Release) -> some View {
+    private var buttons: some View {
         HStack(spacing: 10) {
             switch installer.phase {
             case .idle:
-                if !updates.availableReplacesChanges {
-                    Button("Skip This Version") {
-                        updates.skip(release)
-                        close()
-                    }
-                    .help("The island won't offer \(release.version) again; Settings › About still has it.")
+                if !updates.availableReplacesChanges, skippedUpdate != release.version {
+                    Button("Skip This Version") { updates.skip(release) }
+                        .help("The island won't offer \(release.version) again; it stays here.")
                 }
                 Spacer()
-                Button("Later") {
-                    updates.later()
-                    close()
-                }
-                .keyboardShortcut(.cancelAction)
-                .help("Reminds you again in three days")
                 Button("Update Now") { installer.start(release) }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("update.now")
             case .running(let step):
                 Button("Show Log") { UpdateInstaller.showLog() }
                 Spacer()
                 Button("Cancel") { installer.cancel() }.disabled(step == .install)
-                Button("Hide", action: close)
-                    .keyboardShortcut(.defaultAction)
-                    .help("The update carries on; Settings › About shows it.")
             case .waitingToRestart:
                 Button("Show Log") { UpdateInstaller.showLog() }
                 Spacer()
                 Button("Cancel") { installer.cancel() }
-                Button("Restart Now") { installer.restartImmediately() }.keyboardShortcut(.defaultAction)
+                Button("Restart Now") { installer.restartImmediately() }
+                    .buttonStyle(.borderedProminent)
             case .needsTools:
                 Spacer()
-                Button("Later") {
-                    installer.reset()
-                    close()
-                }
-                Button("Install Command Line Tools") { installer.installDeveloperTools() }.keyboardShortcut(.defaultAction)
+                Button("Not Now") { installer.reset() }
+                Button("Install Command Line Tools") { installer.installDeveloperTools() }
+                    .buttonStyle(.borderedProminent)
             case .needsSigningFolder:
                 Button("Build Without It") { installer.buildWithoutSigning() }
                 Spacer()
-                Button("Later") {
-                    installer.reset()
-                    close()
-                }
-                Button("Choose Folder…") { installer.chooseSigningFolder() }.keyboardShortcut(.defaultAction)
+                Button("Not Now") { installer.reset() }
+                Button("Choose Folder…") { installer.chooseSigningFolder() }
+                    .buttonStyle(.borderedProminent)
             case .failed:
                 Button("Show Log") { UpdateInstaller.showLog() }
                 Spacer()
-                Button("Close") {
-                    installer.reset()
-                    close()
-                }
-                Button("Try Again") { installer.retry() }.keyboardShortcut(.defaultAction)
+                Button("Dismiss") { installer.reset() }
+                Button("Try Again") { installer.retry() }
+                    .buttonStyle(.borderedProminent)
             }
         }
     }
 }
+
 
 /// The steps of a running update, ticked off as they finish.
 struct UpdateProgressView: View {
