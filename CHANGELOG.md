@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-12
+
 ### Fixed
 
 - **Update Now was nowhere to be seen.** *What's New* opened a separate update window, and Hoverbird — which
