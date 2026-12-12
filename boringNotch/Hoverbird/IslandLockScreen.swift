@@ -82,6 +82,8 @@ final class IslandLockScreen: ObservableObject {
             return false    // the title you're watching
         case .updateOffer, .permissionAlert:
             return false    // their buttons are for when you're at the Mac
+        case .meetingAlert:
+            return false    // the meeting's title
         }
     }
 }

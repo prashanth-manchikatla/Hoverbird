@@ -83,7 +83,7 @@ struct ContentView: View {
         case .timer?, .timerRinging?, .stopwatch?: return .timers
         case .order?, .iPhoneActivity?, .banner?: return .notifications
         case .theaterSuggestion?: return .home
-        case .calendarSoon?: return .calendar
+        case .calendarSoon?, .meetingAlert?: return .calendar
         case .monitor?: return .monitor
         case .aiAttention?, .aiWorking?, .aiUsage?: return .ai
         case .focus?: return .timers
@@ -748,6 +748,7 @@ struct ContentView: View {
         case .order(let id): return "order-\(id)"
         case .iPhoneActivity(let id): return "la-\(id)"
         case .calendarSoon(let id): return "cal-\(id)"
+        case .meetingAlert(let id): return "meeting-\(id)"
         case .recordingCountdown: return "countdown"
         default: return String(describing: activity)
         }

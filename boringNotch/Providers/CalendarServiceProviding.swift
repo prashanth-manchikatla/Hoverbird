@@ -35,6 +35,13 @@ class CalendarService: CalendarServiceProviding {
         }
     }
     
+    /// Hoverbird: ask macOS to fetch account changes (Google, Exchange…) now if its copy is stale;
+    /// EKEventStoreChanged follows when something arrives.
+    func refreshSources() {
+        store.refreshSourcesIfNecessary()
+        CalendarDebug.snapshot("section opened", store: store)
+    }
+
     private func hasAccess(to entityType: EKEntityType) -> Bool {
         // Hoverbird: not the bare class-level status — it can lag behind a grant (EventKitAccess).
         let status = EventKitAccess.status(for: entityType)
@@ -71,6 +78,11 @@ class CalendarService: CalendarServiceProviding {
             let predicate = store.predicateForEvents(withStart: start, end: end, calendars: eventCalendars)
             let ekEvents = store.events(matching: predicate)
             events.append(contentsOf: ekEvents.compactMap { EventModel(from: $0) })
+            CalendarDebug.log("section events: asked=\(ids.count) known=\(allCalendars.count) matched=\(filteredCalendars.count)"
+                              + " ek=\(ekCalendars.count) eventCalendars=\(eventCalendars.count) found=\(ekEvents.count)"
+                              + " span=\(Int(end.timeIntervalSince(start) / 3600))h")
+        } else {
+            CalendarDebug.log("section events: no event access (\(CalendarDebug.name(EventKitAccess.status(for: .event))))")
         }
         
         // Fetch reminders

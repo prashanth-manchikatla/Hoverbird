@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Meeting alerts:** shortly before a meeting (10 minutes by default) and again when it starts, a card
+  pops out of the island with the title, the time, **Dismiss** and a one-click **Join Zoom** / **Join Meet** /
+  Teams / Webex / FaceTime. Before, the next meeting was only a small calendar icon and countdown in the
+  closed island — easily hidden behind the "Muted" indicator or a full-screen app — and the Join button
+  Settings promised was nowhere to be found. It shows over a full-screen film, never over the lock screen;
+  *Settings › Live Activities* turns it off.
+- **"Missing a meeting?"** under an empty day opens System Settings › Internet Accounts: the Calendar
+  section shows what the macOS Calendar app has.
+- `calendarDebug` in tuning.json writes what EventKit gives Hoverbird (access, calendars per kind of
+  account, how many events — never titles) to calendar-debug.txt.
+
+### Fixed
+
+- **The Calendar section could say "No events today" with a meeting in the macOS Calendar app:** a
+  Hoverbird that had been running for hours showed nothing until it was restarted. Opening the section now
+  starts fresh — it reads the calendar list again and asks macOS to fetch changes from Google, Exchange and
+  other accounts right away — and every five minutes Hoverbird asks macOS to catch up if its copy is stale.
+
 ## [1.0.3] — 2026-12-12
 
 ### Fixed

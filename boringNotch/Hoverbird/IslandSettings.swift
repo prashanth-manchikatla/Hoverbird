@@ -197,6 +197,8 @@ extension Defaults.Keys {
     // MARK: Calendar
     static let calendarUpcomingActivity = Key<Bool>("calendarUpcomingActivity", default: true)
     static let calendarUpcomingLeadMinutes = Key<Int>("calendarUpcomingLeadMinutes", default: 10)
+    /// The island pops out a card (with Join) when a meeting is about to start and when it starts.
+    static let calendarMeetingAlerts = Key<Bool>("calendarMeetingAlerts", default: true)
 }
 
 // MARK: - Shared helpers

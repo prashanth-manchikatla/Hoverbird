@@ -1113,12 +1113,13 @@ struct LiveActivitySettings: View {
             } header: { Text("Timer & stopwatch") }
             Section {
                 Defaults.Toggle("Show the next meeting as a Live Activity", key: .calendarUpcomingActivity)
+                Defaults.Toggle("Alert me before a meeting starts and when it starts", key: .calendarMeetingAlerts)
                 LabeledSlider(title: "Show it before the start", value: Binding(
                     get: { Double(lead) }, set: { lead = Int($0) }), range: 1...30, step: 1, unit: "min")
             } header: {
                 Text("Calendar")
             } footer: {
-                footnote("Zoom, Google Meet, Teams, Webex and FaceTime links get a one-click Join button.")
+                footnote("The alert has a one-click Join button for Zoom, Google Meet, Teams, Webex and FaceTime links. Hoverbird shows the calendars of the macOS Calendar app — add Google or Outlook accounts in System Settings › Internet Accounts.")
             }
             Section {
                 Defaults.Toggle("AirPods & Bluetooth devices connecting (with battery)", key: .showBluetoothIsland)

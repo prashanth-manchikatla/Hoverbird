@@ -112,6 +112,8 @@ struct IslandCompactActivityView: View {
                 IslandUpdateOfferView()
             case .permissionAlert:
                 IslandPermissionAlertView()
+            case .meetingAlert:
+                IslandMeetingAlertView()
             case .timer:
                 if let timer = timers.primaryTimer {
                     let extra = timers.activeTimerCount - 1
@@ -603,7 +605,7 @@ struct IslandMinimalBubble: View {
             Image(systemName: "mic.slash.fill").font(.system(size: icon - 2, weight: .semibold)).foregroundStyle(.red)
         case .focus:
             FocusBubble(diameter: diameter)
-        case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert:
+        case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .meetingAlert:
             EmptyView()
         }
     }

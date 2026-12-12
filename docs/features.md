@@ -62,7 +62,7 @@ tuned or switched off.
 ## Live Activities
 
 One primary activity wraps the camera; a second floats as a detached bubble, iPhone-style. Priority:
-recording → timer done → banners and pills → microphone muted → an AI agent that needs you → timers →
+recording → timer done → a meeting about to start → banners and pills → microphone muted → an AI agent that needs you → timers →
 focus → iPhone orders → iPhone Live Activities → next meeting → stopwatches → working AI agents → music
 → Awake.
 
@@ -240,7 +240,10 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - **Mute the microphone** for every app at once with ⌃⌥M or the menu bar. A red **Muted** shows in the
   closed island while an app uses the muted mic, and it stays muted if you switch microphones.
 - A pill when another app turns on a camera (and optionally the microphone).
-- **Upcoming meetings** with a one-click Join for Zoom, Meet, Teams, Webex and FaceTime.
+- **Meeting alerts:** shortly before a meeting (10 minutes by default, *Settings › Live Activities*) and
+  again when it starts, a card pops out of the island with the title, the time and a one-click **Join**
+  for Zoom, Meet, Teams, Webex and FaceTime links. It shows over a full-screen film too, never over the
+  lock screen; the pointer on it keeps it.
 
 ## Windows
 
@@ -286,3 +289,8 @@ on or off from anywhere (change it in Settings › Awake); the coffee button's n
 ## Calendar & weather
 
 Your agenda, the time, and the local weather; an activity before your next meeting.
+
+Meetings come from the macOS Calendar app: add Google, Outlook or other accounts — with Calendars
+switched on — in System Settings › Internet Accounts (*Missing a meeting?* under an empty day opens it).
+Opening the section asks macOS to fetch changes right away, and every five minutes Hoverbird asks it to
+catch up if its copy is stale, so a meeting added or moved shortly before it starts still gets its alert.

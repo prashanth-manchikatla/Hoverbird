@@ -237,7 +237,11 @@ struct CalendarView: View {
             }
         }
         .onAppear {
+            // Hoverbird: every open starts fresh — macOS fetches account changes, the calendar list is
+            // read again (a list kept from launch can miss calendars), then today's events.
+            calendarManager.refreshSources()
             Task {
+                await calendarManager.reloadCalendarAndReminderLists()
                 await calendarManager.updateCurrentDate(Date.now)
                 selectedDate = Date.now
             }
@@ -256,9 +260,21 @@ struct EmptyEventsView: View {
             Text(Calendar.current.isDateInToday(selectedDate) ? "No events today" : "No events")
                 .font(.subheadline)
                 .foregroundColor(.white)
-            Text("Enjoy your free time!")
-                .font(.caption)
-                .foregroundColor(Color(white: 0.65))
+            // Hoverbird: the events come from the macOS Calendar app — a Google / Outlook account
+            // that isn't added (or has Calendars off) there is invisible here, so say where to look.
+            Button {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension") {
+                    NSWorkspace.shared.open(url)
+                }
+            } label: {
+                Text("Missing a meeting? Check accounts")
+                    .font(.caption)
+                    .foregroundColor(Color(white: 0.65))
+                    .underline()
+            }
+            .buttonStyle(.plain)
+            .help("Hoverbird shows the calendars of the macOS Calendar app. Add your Google or Outlook account — with Calendars switched on — in System Settings › Internet Accounts.")
+            .accessibilityIdentifier("calendar.empty.accounts")
         }
     }
 }

@@ -66,6 +66,8 @@ enum IslandCompactActivity: Equatable {
     case updateOffer(String)
     /// macOS switched off a permission Hoverbird had (PermissionHealth), with Fix.
     case permissionAlert
+    /// "Standup in 10 min" / "Starting now" with Join (UpcomingEventMonitor.alert). Payload: event id.
+    case meetingAlert(String)
     case timer
     case order(UUID)
     case iPhoneActivity(String)
@@ -216,6 +218,7 @@ final class IslandActivityHub: ObservableObject {
         if capture.isRecording { live.append(.recording) }
         if WebcamManager.shared.isRecording { live.append(.cameraRecording) }
         if timers.isRinging { live.append(.timerRinging) }
+        if let meeting = UpcomingEventMonitor.shared.alert { live.append(.meetingAlert(meeting.event.id)) }
         if let pill { live.append(.pill(pill)) }
         if let banner { live.append(.banner(banner)) }
         if PermissionHealth.shared.alertVisible { live.append(.permissionAlert) }
@@ -248,7 +251,7 @@ final class IslandActivityHub: ObservableObject {
             // Secondary: next persistent activity, then music, then awake.
             let persistent = live.dropFirst().first { activity in
                 switch activity {
-                case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .recordingCountdown: return false
+                case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .meetingAlert, .recordingCountdown: return false
                 default: return true
                 }
             }
@@ -270,6 +273,7 @@ final class IslandActivityHub: ObservableObject {
         if case .theaterSuggestion = newSecondary { newSecondary = nil }
         if case .updateOffer = newSecondary { newSecondary = nil }
         if case .permissionAlert = newSecondary { newSecondary = nil }
+        if case .meetingAlert = newSecondary { newSecondary = nil }
 
         if newPrimary != primary || newSecondary != secondary {
             withAnimation(Defaults[.islandMotionStyle].interactive) {
