@@ -26,13 +26,14 @@ struct UpcomingEvent: Identifiable, Equatable {
     /// "Join Zoom", "Join Meet"… — what the Join button says.
     var joinLabel: String { Self.joinLabel(for: joinURL) }
 
-    static func joinLabel(for url: URL?) -> String {
-        guard let host = url?.host?.lowercased() else { return "Join" }
-        if host.contains("zoom.us") { return "Join Zoom" }
-        if host.contains("meet.google.com") { return "Join Meet" }
-        if host.contains("teams.") { return "Join Teams" }
-        if host.contains("webex.com") { return "Join Webex" }
-        if host.contains("facetime.apple.com") { return "Join FaceTime" }
+    /// Named only when the link's own host is that service — never because the link mentions it.
+    nonisolated static func joinLabel(for url: URL?) -> String {
+        guard let host = url?.host else { return "Join" }
+        if MeetingLink.host(host, isIn: ["zoom.us", "zoom.com"]) { return "Join Zoom" }
+        if MeetingLink.host(host, isIn: ["meet.google.com"]) { return "Join Meet" }
+        if MeetingLink.host(host, isIn: ["teams.microsoft.com", "teams.live.com"]) { return "Join Teams" }
+        if MeetingLink.host(host, isIn: ["webex.com"]) { return "Join Webex" }
+        if MeetingLink.host(host, isIn: ["facetime.apple.com"]) { return "Join FaceTime" }
         return "Join"
     }
 }
@@ -252,10 +253,42 @@ final class UpcomingEventMonitor: ObservableObject {
 
     /// Pure (tested): the first Zoom / Meet / Teams / Webex / FaceTime / … link in the text.
     nonisolated static func meetingURL(in haystack: String) -> URL? {
-        let pattern = #"https?://[^\s<>"]*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|facetime\.apple\.com|whereby\.com|gotomeet|chime\.aws)[^\s<>"]*"#
-        if let range = haystack.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
-            return URL(string: String(haystack[range]))
+        MeetingLink.first(in: haystack)
+    }
+}
+
+/// Join links in an event's text. Anyone can put an event in your calendar (an invitation lands there
+/// by itself), so a link counts only when its own host is a meeting service — zoom.us or a subdomain
+/// such as us06web.zoom.us — never because "zoom.us" appears somewhere in it
+/// (https://zoom.us.example.net/… or https://example.net/zoom.us/… are not Zoom).
+enum MeetingLink {
+    /// Meeting services whose links get a Join button (the host or any subdomain of it).
+    static let services = [
+        "zoom.us", "zoom.com", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com",
+        "facetime.apple.com", "whereby.com", "gotomeeting.com", "gotomeet.me", "chime.aws",
+    ]
+
+    /// Every http(s) link in the text (anchored at its scheme; the host is checked after parsing).
+    private static let candidates = try? NSRegularExpression(pattern: #"\bhttps?://[^\s<>"'()]+"#, options: [.caseInsensitive])
+
+    static func first(in text: String) -> URL? {
+        guard let candidates else { return nil }
+        let whole = NSRange(text.startIndex..., in: text)
+        for match in candidates.matches(in: text, range: whole) {
+            guard let range = Range(match.range, in: text) else { continue }
+            // Sentence punctuation right after a link isn't part of it.
+            let raw = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?]}"))
+            guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  let linkHost = url.host, Self.host(linkHost, isIn: services) else { continue }
+            return url
         }
         return nil
+    }
+
+    /// `host` is one of `domains` or a subdomain of one (case-insensitive; a trailing dot ignored).
+    static func host(_ host: String, isIn domains: [String]) -> Bool {
+        var name = host.lowercased()
+        if name.hasSuffix(".") { name.removeLast() }
+        return domains.contains { name == $0 || name.hasSuffix("." + $0) }
     }
 }

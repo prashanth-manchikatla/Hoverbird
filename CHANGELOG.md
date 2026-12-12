@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-12
+
+### Security
+
+- **A meeting's Join button could open a look-alike website.** Hoverbird treated any link that merely
+  *mentioned* a meeting service as a meeting link, so an invitation with a link like
+  `https://zoom.us.example.net/…` or `https://example.net/zoom.us/…` got a **Join Zoom** button — and anyone
+  can put an invitation in your calendar. Now a link gets a Join button only when its own address is the
+  service itself (zoom.us or a part of it such as us06web.zoom.us, meet.google.com, teams.microsoft.com,
+  webex.com, facetime.apple.com…); anything else is left alone.
+
 ## [1.1.0] — 2026-12-12
 
 ### Added
