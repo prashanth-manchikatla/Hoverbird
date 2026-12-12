@@ -68,4 +68,11 @@ let permissionHealthTests = TestSuite("Permission health", [
         expect(text.contains("the Netflix poster"), "says what Accessibility is for: \(text)")
         expect(PermissionHealth.explanation(lost: [.camera, .microphone], signatureChanged: false).contains("them again"))
     },
+    test("the alert stays a minute, and comes back half an hour later while the permission is still off") {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        expect(PermissionHealth.alertDue(now: now, lastShown: .distantPast), "not shown yet this run")
+        expect(!PermissionHealth.alertDue(now: now, lastShown: now.addingTimeInterval(-29 * 60)), "shown 29 minutes ago")
+        expect(PermissionHealth.alertDue(now: now, lastShown: now.addingTimeInterval(-30 * 60)), "half an hour ago")
+        expect(PermissionHealth.alertShownFor >= 60, "long enough to read and reach: \(PermissionHealth.alertShownFor) s")
+    },
 ])
