@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-12
+
 ### Security
 
 - **A meeting's Join button could open a look-alike website.** Hoverbird treated any link that merely
