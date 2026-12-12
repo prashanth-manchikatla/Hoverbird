@@ -41,6 +41,27 @@ let meetingAlertTests = TestSuite("Meeting alert", [
         expectEqual(UpcomingEvent.joinLabel(for: nil), "Join")
         expectNil(UpcomingEventMonitor.meetingURL(in: "Conference room B, https://example.com/agenda"))
     },
+    test("a Join link counts only when its own host is the meeting service") {
+        // Anyone can put an invitation in your calendar: a link that merely mentions zoom.us must not
+        // get a "Join Zoom" button.
+        for fake in ["https://zoom.us.example.net/j/123", "https://example.net/zoom.us/j/123",
+                     "https://example.net/?u=https://zoom.us/j/1", "https://notzoom.us/j/123",
+                     "https://meet.google.com.example.net/abc", "https://example.net/meet.google.com/abc",
+                     "https://teams.example.net/l/meetup-join/1", "ftp://zoom.us/j/1", "zoom.us/j/123"] {
+            expectNil(UpcomingEventMonitor.meetingURL(in: "Join here: \(fake)"), fake)
+        }
+        expectEqual(UpcomingEventMonitor.meetingURL(in: "https://example.net/zoom.us then https://us02web.zoom.us/j/81234567890")?.absoluteString,
+                    "https://us02web.zoom.us/j/81234567890", "the first real one after a fake one")
+        expectEqual(UpcomingEventMonitor.meetingURL(in: "Join (https://meet.google.com/abc-defg-hij).")?.absoluteString,
+                    "https://meet.google.com/abc-defg-hij", "brackets and a full stop around it")
+        expectEqual(UpcomingEventMonitor.meetingURL(in: "HTTPS://ZOOM.US/j/1")?.host, "ZOOM.US")
+        expectEqual(UpcomingEvent.joinLabel(for: URL(string: "https://zoom.us.example.net/j/1")), "Join")
+        expectEqual(UpcomingEvent.joinLabel(for: URL(string: "https://teams.example.net/x")), "Join")
+        expectEqual(UpcomingEvent.joinLabel(for: URL(string: "https://us02web.zoom.us/j/1")), "Join Zoom")
+        expectEqual(UpcomingEvent.joinLabel(for: URL(string: "https://teams.live.com/meet/1")), "Join Teams")
+        expect(MeetingLink.host("Zoom.US.", isIn: ["zoom.us"]), "case and a trailing dot")
+        expect(!MeetingLink.host("evilzoom.us", isIn: ["zoom.us"]))
+    },
     test("the card says how far off the start is") {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let event = UpcomingEvent(id: "e", title: "Standup", start: start, end: start.addingTimeInterval(4 * 3600),
