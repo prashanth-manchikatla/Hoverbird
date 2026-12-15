@@ -34,6 +34,8 @@ final class MicCameraMonitor: ObservableObject {
     @Published private(set) var micInUse = false
     @Published private(set) var cameraInUse = false
     @Published private(set) var inputName: String?
+    /// Hoverbird itself is listening (VoiceInput), so its own use isn't announced as another app's.
+    var hoverbirdListening = false
 
     private var device = AudioObjectID(kAudioObjectUnknown)
     /// Input volume before we muted a device that has no mute switch.
@@ -178,7 +180,7 @@ final class MicCameraMonitor: ObservableObject {
         micChecked = true
         guard running != micInUse else { return }
         micInUse = running
-        if running, !first, Defaults[.micInUsePill], !isMuted {
+        if running, !first, Defaults[.micInUsePill], !isMuted, !hoverbirdListening {
             IslandActivityHub.shared.showPill(.info(symbol: "mic.fill", text: "Microphone is on", tint: .orange), duration: 2.2)
         }
     }

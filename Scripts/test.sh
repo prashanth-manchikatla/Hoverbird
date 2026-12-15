@@ -100,7 +100,7 @@ while IFS= read -r -d '' f; do TEST_SOURCES+=("$f"); done < <(find "$ROOT/Tests/
 TEST_BIN="$TEST_DIR/HoverbirdTests"
 TEST_FLAGS=("${COMMON_FLAGS[@]}" -swift-version 5 -module-name HoverbirdTests
   -I "$TEST_DIR/modules" -I "$MOD_DIR"
-  -L "$TEST_DIR/lib" -L "$LIB_DIR" -lHoverbird "${VENDORED_LINK_FLAGS[@]}")
+  -L "$TEST_DIR/lib" -L "$LIB_DIR" -lHoverbird "${VENDORED_LINK_FLAGS[@]}" "${WEAK_FRAMEWORK_FLAGS[@]}")
 TEST_HASH="$( (printf '%s\n' "${TEST_FLAGS[@]}" "$APP_HASH"; printf '%s\n' "${TEST_SOURCES[@]}"; cat "${TEST_SOURCES[@]}") \
   | shasum -a 256 | cut -d' ' -f1)"
 if [[ -f "$TEST_DIR/stamps/tests" ]] && [[ "$(cat "$TEST_DIR/stamps/tests")" == "$TEST_HASH" ]] && [[ -x "$TEST_BIN" ]]; then

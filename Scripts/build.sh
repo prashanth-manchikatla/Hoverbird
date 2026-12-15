@@ -89,7 +89,7 @@ set +e
 swiftc "${COMMON_FLAGS[@]}" -swift-version 5 \
   -module-name "$APP_NAME" -parse-as-library \
   -I "$MOD_DIR" -L "$LIB_DIR" \
-  "${VENDORED_LINK_FLAGS[@]}" \
+  "${VENDORED_LINK_FLAGS[@]}" "${WEAK_FRAMEWORK_FLAGS[@]}" \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -Xlinker -dead_strip \
   -o "$BUILD_DIR/$APP_NAME" \

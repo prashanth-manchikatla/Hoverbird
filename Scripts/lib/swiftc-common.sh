@@ -68,6 +68,11 @@ build_module() {
 VENDORED_MODULES=(Defaults:5 KeyboardShortcuts:5 LaunchAtLogin:5 SwiftUIIntrospect:5 SkyLightWindow:5 MacroVisionKit:6)
 # Linker flags for them (the app and the tests link the same set).
 VENDORED_LINK_FLAGS=(-lDefaults -lKeyboardShortcuts -lLaunchAtLogin -lSwiftUIIntrospect -lSkyLightWindow -lMacroVisionKit)
+# Apple frameworks newer than Hoverbird's minimum macOS (14): weak-linked, so Hoverbird still launches
+# where they don't exist. Code that uses them checks `#available` first.
+#   FoundationModels — Apple's on-device model (macOS 26), Assistant/
+#   Translation      — on-device translation (macOS 15), SmartActions/
+WEAK_FRAMEWORK_FLAGS=(-Xlinker -weak_framework -Xlinker FoundationModels -Xlinker -weak_framework -Xlinker Translation)
 
 build_vendored_modules() {
   local entry
