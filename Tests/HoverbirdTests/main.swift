@@ -51,6 +51,7 @@ let suites: [TestSuite] = [
     notificationKeepAliveTests,
     meetingAlertTests,
     awakeOnByDefaultTests,
+    clipboardLimitTests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

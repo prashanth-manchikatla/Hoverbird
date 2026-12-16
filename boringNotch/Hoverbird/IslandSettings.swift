@@ -153,6 +153,7 @@ extension Defaults.Keys {
 
     // MARK: Clipboard
     static let clipboardEnabled = Key<Bool>("clipboardEnabled", default: true)
+    /// Old single limit for all kinds; replaced by the per-kind limits in ClipboardLimits.swift.
     static let clipboardHistoryLimit = Key<Int>("clipboardHistoryLimit", default: 60)
     static let clipboardIgnoreConcealed = Key<Bool>("clipboardIgnoreConcealed", default: true)
     static let clipboardDoubleCopyOpens = Key<Bool>("clipboardDoubleCopyOpens", default: true)
