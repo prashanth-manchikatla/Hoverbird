@@ -16,4 +16,6 @@ extension Defaults.Keys {
     static let voiceEnabled = Key<Bool>("voiceEnabled", default: true)
     /// The speech language, e.g. "en_IN". Empty = automatic (your Mac's English, else US English).
     static let voiceLocale = Key<String>("voiceLocale", default: "")
+    /// "mac" = the Mac's own microphone (earbuds stay out of call mode), "system" = the system's input.
+    static let voiceMicrophone = Key<String>("voiceMicrophone", default: VoiceMicrophone.mac.rawValue)
 }

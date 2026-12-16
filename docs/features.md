@@ -145,7 +145,9 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
 Hoverbird can think and listen, on your Mac. It uses the AI built into macOS (Apple's on-device model, macOS 26
 with Apple Intelligence on) and Apple's on-device speech recognition: free, offline, and nothing leaves the Mac.
 Everything is in *Settings › AI & Voice*: whether the model is ready, *Use AI in Hoverbird*, *Talk to Hoverbird*,
-the speech language (English first) and **Try voice**.
+the speech language (English first), the microphone and **Try voice**. Hoverbird listens with the Mac's own
+microphone unless you pick the system's: Bluetooth earbuds then stay out of call mode, so your music keeps playing
+clearly and listening starts at once.
 
 ### Smart Actions
 

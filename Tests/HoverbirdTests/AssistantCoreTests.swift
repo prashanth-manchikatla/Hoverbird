@@ -8,9 +8,20 @@
 //
 
 import Foundation
+import Defaults
 @testable import Hoverbird
 
 let assistantCoreTests = TestSuite("AssistantCore", [
+    test("the Mac's microphone is used unless you pick the system's (earbuds stay out of call mode)") {
+        let buds = VoiceMicrophone.Device(id: 90, builtIn: false, hasInput: true)
+        let macSpeakers = VoiceMicrophone.Device(id: 72, builtIn: true, hasInput: false)
+        let macMic = VoiceMicrophone.Device(id: 66, builtIn: true, hasInput: true)
+        expectEqual(VoiceMicrophone.choose(.mac, from: [buds, macSpeakers, macMic]), 66)
+        expectEqual(VoiceMicrophone.choose(.system, from: [buds, macSpeakers, macMic]), nil)
+        // No built-in microphone (lid closed with a display): the system's input, rather than not listening.
+        expectEqual(VoiceMicrophone.choose(.mac, from: [buds, macSpeakers]), nil)
+        expectEqual(VoiceMicrophone(rawValue: Defaults.Keys.voiceMicrophone.defaultValue), .mac)
+    },
     test("fit keeps short text whole") {
         let (text, cut) = HoverbirdAI.fit("  one two three  ", maxWords: 10)
         expectEqual(text, "one two three")

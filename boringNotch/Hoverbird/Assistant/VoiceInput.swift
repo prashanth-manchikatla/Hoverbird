@@ -239,6 +239,7 @@ final class SpeechEngine {
     private let onLevel: @MainActor (Float) -> Void
     private var analyzer: SpeechAnalyzer?
     private var audioEngine: AVAudioEngine?
+    private var deviceMicrophone: DeviceMicrophone?
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var results: Task<String, Never>?
 
@@ -295,6 +296,17 @@ final class SpeechEngine {
         try await analyzer.start(inputSequence: stream)
 
         // Microphone → the recognizer's format → the recognizer. Audio is never stored.
+        // The Mac's own microphone when chosen (earbuds stay out of call mode), else the system's input.
+        if let device = VoiceMicrophone.chosenDevice(), let microphone = DeviceMicrophone(device: device) {
+            let pipe = AudioPipe(from: microphone.format, to: format, into: continuation, onLevel: onLevel)
+            do {
+                try microphone.start { buffer in pipe.push(buffer) }
+                deviceMicrophone = microphone
+                return
+            } catch {
+                // fall through to the system's input rather than not listening
+            }
+        }
         let engine = AVAudioEngine()
         let node = engine.inputNode
         let micFormat = node.outputFormat(forBus: 0)
@@ -310,7 +322,16 @@ final class SpeechEngine {
     func finish() async -> String {
         stopMicrophone()
         input?.finish()
-        try? await analyzer?.finalizeAndFinishThroughEndOfInput()
+        if let analyzer {
+            // Stop never waits more than 3 s for the last words, even if the microphone delivered nothing.
+            let watchdog = Task {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                await analyzer.cancelAndFinishNow()
+            }
+            try? await analyzer.finalizeAndFinishThroughEndOfInput()
+            watchdog.cancel()
+        }
         let text = await results?.value ?? ""
         release()
         return text
@@ -325,6 +346,8 @@ final class SpeechEngine {
     }
 
     private func stopMicrophone() {
+        deviceMicrophone?.stop()
+        deviceMicrophone = nil
         guard let audioEngine else { return }
         audioEngine.inputNode.removeTap(onBus: 0)
         audioEngine.stop()

@@ -17,6 +17,7 @@ struct AssistantSettingsView: View {
     @Default(.assistantEnabled) private var aiEnabled
     @Default(.voiceEnabled) private var voiceEnabled
     @Default(.voiceLocale) private var voiceLocale
+    @Default(.voiceMicrophone) private var voiceMicrophone
     @State private var readiness: VoiceReadiness?
     @State private var languages: [Locale] = []
 
@@ -53,6 +54,12 @@ struct AssistantSettingsView: View {
                     }
                 }
                 .disabled(!voiceEnabled)
+                Picker("Microphone", selection: $voiceMicrophone) {
+                    Text("This Mac's microphone").tag(VoiceMicrophone.mac.rawValue)
+                    Text(VoiceMicrophone.systemInputName().map { "System default (\($0))" } ?? "System default")
+                        .tag(VoiceMicrophone.system.rawValue)
+                }
+                .disabled(!voiceEnabled)
                 if let readiness, readiness != .ready {
                     Label(readiness.message, systemImage: readiness.canStart ? "arrow.down.circle" : "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(readiness.canStart ? Color.secondary : Color.orange)
@@ -65,7 +72,7 @@ struct AssistantSettingsView: View {
             } header: {
                 Text("Voice")
             } footer: {
-                Text("Speech is turned into text on this Mac by Apple's recognizer. Hoverbird never records or keeps audio, and the microphone is only on while you talk (macOS shows its orange dot then). English first; more languages later.")
+                Text("Speech is turned into text on this Mac by Apple's recognizer. Hoverbird never records or keeps audio, and the microphone is only on while you talk (macOS shows its orange dot then). This Mac's microphone keeps Bluetooth earbuds out of call mode, so your music stays clear and listening starts at once. English first; more languages later.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
