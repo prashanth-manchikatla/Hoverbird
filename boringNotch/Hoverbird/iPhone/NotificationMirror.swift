@@ -326,6 +326,23 @@ final class NotificationMirror: ObservableObject {
         }
     }
 
+    /// Several at once (AI in Notifications): one trip to Notification Center for all of them.
+    func setRead(_ notes: [MirroredNotification], _ read: Bool) {
+        let wanted = Set(notes.map(\.id))
+        let ids = read ? recent.filter { wanted.contains($0.id) && !$0.isRead && $0.supports("Mark as Read") }.compactMap(\.centerID) : []
+        withAnimation(.smooth) { for index in recent.indices where wanted.contains(recent[index].id) { recent[index].isRead = read } }
+        if !ids.isEmpty { NotificationCenterControl.perform(["Mark as Read"], on: ids) }
+    }
+
+    /// Clears several here and in Notification Center, in one trip.
+    func dismiss(_ notes: [MirroredNotification]) {
+        let gone = Set(notes.map(\.id))
+        let ids = recent.filter { gone.contains($0.id) }.compactMap(\.centerID)
+        dismissedCenterIDs.formUnion(ids)
+        withAnimation(.smooth) { recent.removeAll { gone.contains($0.id) } }
+        if Defaults[.clearNotificationsInCenter], !ids.isEmpty { NotificationCenterControl.clear(ids: ids) }
+    }
+
     func markAllRead() {
         let ids = recent.filter { !$0.isRead && $0.supports("Mark as Read") }.compactMap(\.centerID)
         withAnimation(.smooth) { for index in recent.indices { recent[index].isRead = true } }
@@ -380,7 +397,7 @@ final class NotificationMirror: ObservableObject {
     // MARK: Reading helpers
 
     /// A one-time code (OTP / verification code) in the message, if there is one.
-    static func oneTimeCode(in text: String) -> String? {
+    nonisolated static func oneTimeCode(in text: String) -> String? {
         let lower = text.lowercased()
         let hints = ["otp", "code", "verif", "passcode", "password", "pin", "one time", "one-time", "2fa", "login", "sign in", "authenticat"]
         guard hints.contains(where: { lower.contains($0) }),

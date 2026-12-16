@@ -77,6 +77,7 @@ struct AssistantSettingsView: View {
             }
 
             SmartActionsSettingsSection()
+            NotificationsAISettingsSection()
         }
         .formStyle(.grouped)
         .navigationTitle("AI & Voice")

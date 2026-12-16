@@ -19,8 +19,22 @@ final class SmartPromptPanelController: NSObject {
     private var clickMonitor: Any?
     static let size = NSSize(width: 470, height: 156)
 
+    /// Smart Actions: your own instruction for the text.
     @MainActor
     func show() {
+        show(title: "What should Hoverbird do with this text?",
+             placeholder: "e.g. turn this into a polite email to my manager",
+             preview: SmartActions.shared.source.map { AIFormat.oneLine($0.text, limit: 120) } ?? "") { text in
+            SmartActions.shared.submitTyped(text)
+        }
+    }
+
+    /// The same panel for any AI feature (Notifications' ✨…): its question, an example, and where the text goes.
+    @MainActor
+    func show(title: String, placeholder: String, preview: String, onSubmit: @escaping @MainActor (String) -> Void) {
+        model.title = title
+        model.placeholder = placeholder
+        model.onSubmit = onSubmit
         if panel == nil {
             let p = SmartPromptPanel(contentRect: NSRect(origin: .zero, size: Self.size),
                                      styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
@@ -46,7 +60,7 @@ final class SmartPromptPanelController: NSObject {
         panel.setFrame(NSRect(x: screen.frame.midX - Self.size.width / 2, y: screen.visibleFrame.maxY - Self.size.height - 10,
                               width: Self.size.width, height: Self.size.height), display: false)
         NotificationCenter.default.post(name: .islandCloseAll, object: nil)
-        model.preview = SmartActions.shared.source.map { AIFormat.oneLine($0.text, limit: 120) } ?? ""
+        model.preview = preview
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.16; panel.animator().alphaValue = 1 }
@@ -77,6 +91,9 @@ final class SmartPromptPanel: NSPanel {
 final class SmartPromptModel: ObservableObject {
     @Published var focusToken = 0
     @Published var preview = ""
+    @Published var title = ""
+    @Published var placeholder = ""
+    var onSubmit: (@MainActor (String) -> Void)?
 }
 
 private struct SmartPromptView: View {
@@ -87,7 +104,7 @@ private struct SmartPromptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label("What should Hoverbird do with this text?", systemImage: "sparkles").font(.system(size: 13, weight: .semibold))
+                Label(model.title, systemImage: "sparkles").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button { SmartPromptPanelController.shared.close() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)) }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Close (Esc)")
@@ -95,7 +112,7 @@ private struct SmartPromptView: View {
             if !model.preview.isEmpty {
                 Text(model.preview).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
-            TextField("e.g. turn this into a polite email to my manager", text: $draft)
+            TextField(model.placeholder, text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit(submit)
@@ -119,7 +136,7 @@ private struct SmartPromptView: View {
         guard !text.isEmpty else { return }
         draft = ""
         SmartPromptPanelController.shared.close()
-        SmartActions.shared.submitTyped(text)
+        MainActor.assumeIsolated { model.onSubmit?(text) }
     }
 }
 

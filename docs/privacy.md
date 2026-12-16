@@ -15,6 +15,7 @@ and each one is either essential to what you asked for or switched off until you
 | Notifications | Notification banners, through Accessibility | In memory |
 | Copy Text / Scan QR | The area of the screen you select, read with Apple's on-device Vision | The clipboard |
 | Smart Actions | Only the text you pick: a clipboard item, the text in a clipboard image, or the text in a screen area you select (read with Apple's on-device Vision) | Sent only to Apple's on-device model and translator on this Mac, never to a server. The result stays in memory until you copy it, paste it or save it to Notes, and is dropped when you close it |
+| AI in Notifications | The notifications Hoverbird already mirrors (above), only when you ask the ✨ to summarize, explain or answer a question about them | Sent only to Apple's on-device model on this Mac, never to a server. The answer stays in memory and is dropped when you close it. Showing, ranking, marking and deleting don't use the model |
 | Talking to Hoverbird | Your voice, only while you hold the talk shortcut or press **Say** / **Try voice** | Turned into text on this Mac by Apple's on-device recognizer. Audio is never written anywhere; the words stay in memory. macOS shows its orange microphone dot while Hoverbird listens |
 | Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |

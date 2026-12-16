@@ -52,6 +52,7 @@ let suites: [TestSuite] = [
     meetingAlertTests,
     assistantCoreTests,
     smartActionsTests,
+    notificationAITests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

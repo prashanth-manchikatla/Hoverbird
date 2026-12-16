@@ -168,6 +168,29 @@ Screen** (⌃⌥S: drag over anything), or **hold ⌃⌥T** and say what to do w
 The model is small: it's good at short jobs (summaries, rewrites, questions about a text) rather than long reasoning,
 and it reads up to about 1,600 words at a time.
 
+### AI in Notifications
+
+The ✨ **AI** button in the Notifications tab asks *What do you want to do?* Tap a choice, or **Say** or **Type**
+anything about your notifications, and it happens at once:
+
+- **Summarize** all of them, the unread or important ones, one message, or everything from someone (“what did Alex
+  say?”, “summarize WhatsApp”): one short line per person or app, the urgent ones first.
+- **Important first:** every notification ranked, with why (code, call, money, meeting, security, *for you*,
+  message, email, delivery, offer).
+- **Read one by one** (all, the unread or the important ones), or just the first, last, middle or second one, with
+  Next and Previous. **Read aloud** if you like. Reading never marks anything read.
+- **Explain** a message: who it's from, what it's about and whether you need to do anything.
+- **Mark** read or unread: everything (“mark all as read”), one, a kind (“the offers”), or everything from certain
+  people (“mark messages from Alex and Sam as read”). **Undo** puts each back as it was.
+- **Show** the read or unread ones, the OTPs, missed calls, offers; **count** them (“how many unread do I have?”).
+- **Delete** one (“delete this one”, “delete the last one”) at once, or several after you confirm (“clear all”,
+  “delete everything from Shop”).
+- **Open** one, or ask anything else (“is anyone waiting for a reply from me?”).
+
+Choosing, showing, marking and deleting work instantly, by rules; summaries, explanations and answers use Apple's
+on-device model. The ✨ on an open notification asks about that one (“explain this”, “delete it”). Turn it off in
+*Settings › AI & Voice › Notifications*.
+
 ## AI Usage
 
 A live view of how much AI you use, read from the logs your tools already keep on your Mac.
@@ -263,6 +286,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
   Notifications tab that stays in sync with Notification Center.
 - Read a notification in full, open it, mark it read, copy it or its one-time code, open its link, clear
   it or mute its app.
+- **AI** (✨): summarize, prioritize, read one by one, explain, mark or clear by voice or typing
+  ([AI in Notifications](#ai-in-notifications)).
 - Order, delivery and ride updates become a persistent activity with the stage and a live ETA.
 - iPhone Live Activities that macOS shows in the menu bar are mirrored too.
 - iPhone-only Shortcuts can run on the iPhone through iPhone Mirroring.
