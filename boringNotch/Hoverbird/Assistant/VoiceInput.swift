@@ -260,8 +260,10 @@ final class SpeechEngine {
         guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
             throw VoiceError("\(VoiceInput.displayName(of: locale)) isn't supported for on-device speech")
         }
+        // .fastResults: without it the words only arrive when you stop talking (measured: none during
+        // 4 s of speech), so nothing showed while you spoke and "stop when you pause" never fired.
         let transcriber = SpeechTranscriber(locale: supported, transcriptionOptions: [],
-                                            reportingOptions: [.volatileResults], attributeOptions: [])
+                                            reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
         // The language model downloads once (no prompt); English is usually already there.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
