@@ -58,6 +58,10 @@ enum IslandMenus {
             menu.addItem(ClosureMenuItem("Add 30 minutes", symbol: "plus.circle") { awake.extend(minutes: 30) })
         }
         menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem("On by default (every start)", checked: Defaults[.awakeOnByDefault]) {
+            Defaults[.awakeOnByDefault].toggle()
+            awake.onByDefaultChanged(Defaults[.awakeOnByDefault])
+        })
         menu.addItem(ClosureMenuItem("Keep display on", checked: Defaults[.awakeKeepDisplayOn]) {
             Defaults[.awakeKeepDisplayOn].toggle()
         })

@@ -80,9 +80,11 @@ enum HoverbirdBootstrap {
         // listens to none that make it do something (permission prompts and diagnostics are in
         // Settings).
 
-        // If a previous session left lid-close sleep disabled, offer to restore it.
+        // If a previous session left lid-close sleep disabled, offer to restore it. Then Settings ›
+        // Awake › "On by default" (after the recovery: it only runs while Awake is off).
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             AwakeManager.shared.recoverLidSleepIfNeeded()
+            AwakeManager.shared.startAtLaunchIfWanted()
         }
     }
 

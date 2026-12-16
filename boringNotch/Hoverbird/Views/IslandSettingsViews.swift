@@ -840,6 +840,7 @@ struct LabeledSlider: View {
 struct AwakeSettings: View {
     @ObservedObject private var awake = AwakeManager.shared
     @Default(.awakeLowBatteryCutoff) private var cutoff
+    @Default(.awakeOnByDefault) private var onByDefault
 
     var body: some View {
         Form {
@@ -854,6 +855,19 @@ struct AwakeSettings: View {
                 KeyboardShortcuts.Recorder("Toggle shortcut:", name: .toggleAwake)
             } footer: {
                 footnote("In the island: click the cup to toggle, click-and-hold (or right-click) for 15 min … 8 h, “until” a time, or indefinitely.")
+            }
+            Section {
+                Toggle("Turn Awake on by default", isOn: Binding(
+                    get: { onByDefault },
+                    set: { on in
+                        onByDefault = on
+                        awake.onByDefaultChanged(on)
+                    }))
+                    .accessibilityIdentifier("awake.on-by-default")
+            } header: {
+                Text("On by default")
+            } footer: {
+                footnote("Awake turns on by itself every time Hoverbird starts — after a restart, when you log in, and after you install a new version — and stays on until you turn it off. Turning this on also starts Awake now. Lid-closed mode is never switched on at start (it needs your password), and on battery it waits until you're above the cut-off below.")
             }
             Section {
                 Defaults.Toggle("Keep the display on (not just the Mac)", key: .awakeKeepDisplayOn)
