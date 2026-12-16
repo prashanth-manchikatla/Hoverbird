@@ -6,6 +6,7 @@
 //  cut to fit Apple's on-device model, and the pieces that don't need the model or a microphone.
 //
 
+import AppKit
 import Foundation
 @testable import Hoverbird
 
@@ -82,6 +83,17 @@ let smartActionsTests = TestSuite("SmartActions", [
         expect(SmartPrompts.isSteady(.rewrite(.shorter)), "rewrites use greedy sampling")
         expect(SmartPrompts.isSteady(.summarize), "built-in actions are steady")
         expect(!SmartPrompts.isSteady(.custom("make it rhyme")), "your own instructions keep some variety")
+    },
+    test("a pointer resting on the screen's top edge still finds its screen (⌃⌥S opened nothing)") {
+        // A 1710×1112 display: the user's pointer sat at y = 1112, the very top, when the island was asked to open.
+        let laptop = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+        let above = CGRect(x: 0, y: 1112, width: 1920, height: 1080)
+        expect(!laptop.contains(CGPoint(x: 852, y: 1112)), "CGRect.contains leaves out the top edge (the old check)")
+        expectEqual(NSScreen.index(holding: CGPoint(x: 852, y: 1112), in: [laptop]), 0)
+        expectEqual(NSScreen.index(holding: CGPoint(x: 1710, y: 0), in: [laptop]), 0)
+        expectEqual(NSScreen.index(holding: CGPoint(x: 900, y: 500), in: [laptop]), 0)
+        expectEqual(NSScreen.index(holding: CGPoint(x: 2500, y: 500), in: [laptop]), nil)
+        expectEqual(NSScreen.index(holding: CGPoint(x: 100, y: 1500), in: [laptop, above]), 1)
     },
     test("Shorter asks for a word limit of half the message") {
         let text = Array(repeating: "word", count: 40).joined(separator: " ")

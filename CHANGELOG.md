@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   your own instruction. On every Clipboard card (✨), in **Capture › Ask about Screen** (⌃⌥S), and by holding
   **⌃⌥T** and saying what to do with what you copied last. Copy, paste, read aloud or save the result to Notes.
 
+### Fixed
+
+- **A shortcut that opens the island did nothing while the pointer sat on the very top edge of the screen**,
+  exactly where you reach for the island. ⌘⇧V (Clipboard) and ⌃⌥S (Ask about Screen) now open it there too.
+
 ## [1.1.2] — 2026-12-12
 
 ### Fixed

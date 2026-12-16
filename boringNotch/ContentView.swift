@@ -345,8 +345,8 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .islandOpenTab)) { note in
             guard let tab = note.object as? NotchViews else { return }
-            let mouseScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.displayUUID
-            guard !Defaults[.showOnAllDisplays] || vm.screenUUID == mouseScreen else { return }
+            // Hoverbird: the pointer's screen counts its top edge, and never comes out as "no screen".
+            guard !Defaults[.showOnAllDisplays] || vm.screenUUID == NSScreen.underPointer?.displayUUID else { return }
             coordinator.currentView = tab
             doOpen(choosingTab: false)
         }
