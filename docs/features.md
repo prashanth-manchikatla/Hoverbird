@@ -140,6 +140,32 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
 
 <p align="center"><img src="assets/screenshots/settings-cinema.png" alt="Settings › Cinema: full-screen video, the Theater (open a service, reuse your browser sign-in, sign out of all) and the picture modes with Zoom" width="62%"></p>
 
+## AI & Voice
+
+Hoverbird can think and listen, on your Mac. It uses the AI built into macOS (Apple's on-device model, macOS 26
+with Apple Intelligence on) and Apple's on-device speech recognition: free, offline, and nothing leaves the Mac.
+Everything is in *Settings › AI & Voice*: whether the model is ready, *Use AI in Hoverbird*, *Talk to Hoverbird*,
+the speech language (English first) and **Try voice**.
+
+### Smart Actions
+
+Do something useful with text you copied or picked on screen, right in the island:
+
+- **Summarize** (long texts too, a part at a time) and **Explain** (also error messages and code).
+- **Translate** with Apple's on-device translator: Hindi, French, Spanish, Japanese, Chinese and more. A language
+  downloads once in *System Settings › General › Language & Region › Translation Languages*; Hoverbird takes you there.
+- **Rewrite:** fix the writing, shorter, formal or friendly.
+- **To-dos & dates:** the tasks, dates and names in the text; one click adds the to-dos to Notes.
+- **Say** or **Type** what you want instead: “turn this into a polite email to my manager”, “translate it to Hindi”,
+  “what's the main risk here?”.
+- Results stream in; **Copy**, **Paste** into the app you were in, **Read aloud**, or **Save to Notes**.
+
+Ways in: the ✨ at the top of a Clipboard card (text, links, and images: their text is read first), **Capture › Ask about
+Screen** (⌃⌥S: drag over anything), or **hold ⌃⌥T** and say what to do with what you copied last.
+
+The model is small: it's good at short jobs (summaries, rewrites, questions about a text) rather than long reasoning,
+and it reads up to about 1,600 words at a time.
+
 ## AI Usage
 
 A live view of how much AI you use, read from the logs your tools already keep on your Mac.
@@ -215,6 +241,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - **Copy Text** (⇧⌘2): drag over anything on screen — a video, an image, an error dialog — and its text is
   copied, using Apple's on-device Vision.
 - **Scan QR:** QR codes and barcodes. **Pick Color:** the system loupe, copied as hex.
+- **Ask about Screen** (⌃⌥S): drag over anything, then summarize, explain, translate or rewrite its text
+  ([Smart Actions](#smart-actions)).
 - Results go to the clipboard, the Shelf, or both.
 
 ## Clipboard
@@ -224,6 +252,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - **Clean links:** tracking parameters (`utm_*`, `fbclid`, `gclid`, YouTube / Spotify `si`, X `s`/`t`…)
   are removed when you copy a link.
 - **Paste as plain text** (⌃⌥V) in any app, restoring your rich clipboard afterwards.
+- **Smart Actions** (✨ on a card): summarize, explain, translate or rewrite it, or pull out its to-dos
+  ([Smart Actions](#smart-actions)).
 
 ## Notifications & iPhone
 

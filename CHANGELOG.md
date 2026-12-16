@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Hoverbird thinks and listens, on your Mac.** A new *Settings › AI & Voice* page: Apple's on-device model
+  (macOS 26 with Apple Intelligence) and on-device speech recognition, free, offline, and nothing leaves the Mac.
+  **Try voice** checks your microphone and language.
+- **Smart Actions:** summarize, explain, translate (Apple's on-device translator, Hindi included), rewrite (fix,
+  shorter, formal, friendly) or pull out the to-dos and dates of text you copied or picked on screen, or say or type
+  your own instruction. On every Clipboard card (✨), in **Capture › Ask about Screen** (⌃⌥S), and by holding
+  **⌃⌥T** and saying what to do with what you copied last. Copy, paste, read aloud or save the result to Notes.
+
 ## [1.1.2] — 2026-12-12
 
 ### Fixed

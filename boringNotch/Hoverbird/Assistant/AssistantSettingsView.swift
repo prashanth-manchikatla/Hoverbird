@@ -69,11 +69,15 @@ struct AssistantSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            SmartActionsSettingsSection()
         }
         .formStyle(.grouped)
         .navigationTitle("AI & Voice")
         .onAppear { ai.refreshStatus() }
-        .onChange(of: aiEnabled) { ai.refreshStatus() }
+        .onChange(of: aiEnabled) {
+            ai.refreshStatus()
+            SmartActions.updateShortcuts()
+        }
         .task(id: "\(voiceEnabled)|\(voiceLocale)") {
             readiness = await voice.readiness()
             languages = await VoiceInput.englishLocales()

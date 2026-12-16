@@ -14,6 +14,8 @@ and each one is either essential to what you asked for or switched off until you
 | Clipboard history | The clipboard (skipping password managers, concealed items and the one-time codes Hoverbird copies) | `Application Support/Hoverbird/clipboard.json` and its images (owner-only) |
 | Notifications | Notification banners, through Accessibility | In memory |
 | Copy Text / Scan QR | The area of the screen you select, read with Apple's on-device Vision | The clipboard |
+| Smart Actions | Only the text you pick: a clipboard item, the text in a clipboard image, or the text in a screen area you select (read with Apple's on-device Vision) | Sent only to Apple's on-device model and translator on this Mac, never to a server. The result stays in memory until you copy it, paste it or save it to Notes, and is dropped when you close it |
+| Talking to Hoverbird | Your voice, only while you hold the talk shortcut or press **Say** / **Try voice** | Turned into text on this Mac by Apple's on-device recognizer. Audio is never written anywhere; the words stay in memory. macOS shows its orange microphone dot while Hoverbird listens |
 | Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
 | Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays; for other streaming services in a browser or web app, the address of the page that's playing (through Accessibility, once per title) | In memory |
@@ -68,7 +70,7 @@ API keys you add in Settings are stored in the macOS Keychain and sent only to t
 |---|---|
 | Accessibility | Notification mirroring, media control fallbacks, window snapping, paste |
 | Screen & System Audio Recording | Screenshots, recording, the live video in the artwork, Copy Text |
-| Camera / Microphone | The mirror, photos and videos; the microphone only while recording |
+| Camera / Microphone | The mirror, photos and videos; the microphone only while recording, or while you talk to Hoverbird |
 | Calendars & Reminders | Upcoming meetings, reminders next to the calendar |
 | Location | Weather and the Wi-Fi network name |
 | Bluetooth | Accessory batteries |
