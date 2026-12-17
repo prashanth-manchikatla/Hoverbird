@@ -201,6 +201,20 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+### ✨ Ask about anything you copy or see
+Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃⌥T and just say it: **Smart Actions** summarize, explain, translate, rewrite or pull out the to-dos and dates — or do what you type or say. It runs on your Mac with Apple's on-device model and speech recognition: free, offline, and nothing leaves the Mac. Hoverbird listens with the Mac's own microphone, so your earbuds keep playing music. Needs macOS 26 with Apple Intelligence.
+
+</td>
+<td width="50%" valign="top">
+
+### 🔔 Ask your notifications
+**✨ Ask AI** at the top of the Notifications tab: *summarize everything*, *what should I look at first*, *read the important ones one by one*, *explain this*, *mark everything from Alex as read*, *clear all*. Say it or type it and it happens at once — with Undo for marking, and a confirm before deleting more than one.
+
+</td>
+</tr>
 </table>
 
 <p align="center"><sub>Video in the YouTube demo: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notifications and clipboard show demo content; the Cinema pictures use a test film made for them.</sub></p>
@@ -226,7 +240,8 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 | **Camera** | A mirror on every tab; photos, video with sound, full screen. Uses your Mac's camera, with a one-click switch to a nearby iPhone (Continuity Camera). |
 | **Capture** | Screenshots, screen recording (system audio + mic), Copy Text (OCR), Scan QR, Pick Color. |
 | **Clipboard** | History of text, links, colours, images and files; pinning; tracking stripped from copied links; paste as plain text. |
-| **Notifications** | Mirrors notification banners (including your iPhone's), with read, copy OTP, open, mark read and clear. |
+| **Notifications** | Mirrors notification banners (including your iPhone's), with read, copy OTP, open, mark read and clear; **✨ Ask AI** summarizes, ranks, reads one by one, explains, marks or clears them by voice or typing. |
+| **AI & Voice** | Apple's on-device model and speech recognition (macOS 26 with Apple Intelligence; free, offline, nothing leaves the Mac). Smart Actions on copied text, images and screen areas: summarize, explain, translate, rewrite, to-dos & dates, or your own instruction, by voice or typing. Listens with the Mac's own microphone, so Bluetooth earbuds stay out of call mode. |
 | **Meetings** | Mute the microphone for every app at once (⌃⌥M), a "Muted" indicator during calls, camera-in-use alerts, one-click Join for upcoming meetings. |
 | **Windows** | Snap layouts (halves, thirds, quarters…), split the screen between the windows you pick (2–6, in your order), quit apps. |
 | **Devices** | AirPods and Bluetooth batteries, charging, connectivity, battery alerts at your levels, downloads and drives. |
@@ -325,7 +340,7 @@ System Settings — Hoverbird says so in the island with **Fix**, instead of the
 |---|---|
 | Accessibility | Notification mirroring, media fallbacks, window snapping, ⌘C ⌘C, paste |
 | Screen & System Audio Recording | Screenshots, screen recording, the live video in the artwork, Copy Text |
-| Camera / Microphone | The mirror, photos and videos (the mic is on only while recording) |
+| Camera / Microphone | The mirror, photos and videos; the mic is on only while recording, or while you talk to Hoverbird (no Speech Recognition permission needed) |
 | Calendars & Reminders | Upcoming meetings and the Join button, reminders next to the calendar |
 | Location | Weather, and the Wi-Fi network name |
 | Bluetooth | AirPods and accessory batteries |
@@ -343,6 +358,8 @@ and **[docs/security.md](docs/security.md)** for how Hoverbird keeps those permi
 | ⌘⇧I | Open or close the island |
 | ⌃⌥C · ⌘C ⌘C | Open the clipboard |
 | ⇧⌘2 | Copy text from the screen |
+| ⌃⌥S | Ask about Screen: pick an area, then summarize, explain, translate… |
+| Hold ⌃⌥T | Say what to do with what you copied last |
 | ⌃⌥M | Mute / unmute the microphone |
 | ⌃⌥V | Paste as plain text |
 | ⌃⌥A | Keep the Mac awake |
