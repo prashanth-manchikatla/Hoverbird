@@ -33,6 +33,7 @@ struct AskIslandView: View {
                 case .confirm: confirm(outcome, heard: heard)
                 case .unknown: unknown(outcome, heard: heard)
                 case .done, .info, .problem: result(outcome, heard: heard)
+                case .camera: AskCameraView(heard: heard)
                 }
             }
         }
@@ -128,8 +129,9 @@ struct AskIslandView: View {
                     Text(detail)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .lineLimit(outcome.reportable ? 2 : 3)
                 }
+                if let id = outcome.reportable ? outcome.report : nil { AskReportRow(id: id).padding(.top, 2) }
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
@@ -210,9 +212,13 @@ struct AskIslandView: View {
                 }
                 ForEach(outcome.buttons) { AskButtonView(button: $0) }
             }
-            Text("Hold Right Option and say it again, or type it in the Ask field below.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
+            if let id = outcome.reportable ? outcome.report : nil {
+                AskReportRow(id: id)
+            } else {
+                Text("Hold Right Option and say it again, or type it in the Ask field below.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.horizontal, 6)
     }
@@ -338,6 +344,7 @@ private struct AskReplyView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let id = outcome.reportable && !outcome.isStreaming ? outcome.report : nil { AskReportRow(id: id) }
                 }
                 .padding(.trailing, 6)
             }
@@ -428,6 +435,7 @@ enum AskStyle {
         case .problem: return .orange
         case .confirm: return .yellow
         case .unknown: return .gray
+        case .camera: return .white
         }
     }
 

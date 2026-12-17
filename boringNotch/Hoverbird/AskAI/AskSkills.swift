@@ -58,6 +58,18 @@ enum AskSkills {
         Skill("put <app> on the left and <app> on the right", ["put safari on the left and notes on the right"]),
         Skill("split <app> and <app>", ["split safari and notes"]),
         Skill("arrange all windows", ["arrange all windows"]),
+        Skill("split screen | split with <app> | put <app> next to <app>",
+              ["split screen", "split with slack", "put xcode next to safari"]),
+        // Apps on this Mac (a section of the island has its own line above: "open notes" is Hoverbird's)
+        Skill("open <app> | open the <app> app | quit <app> | force quit <app> | switch to <app> | quit all apps",
+              ["open safari", "open the notes app", "quit spotify", "force quit chrome", "switch to xcode", "quit all apps"]),
+        Skill("next full screen app | previous full screen app", ["next full screen app", "previous full screen app"]),
+        // The camera (a photo or a video of you, with the mirror showing in the island)
+        Skill("take a picture | record a <number> second video | record a <number> minute video | record a video",
+              ["take a picture", "record a 10 second video", "record a 2 minute video", "record a video"]),
+        Skill("turn on the camera mirror | turn off the camera mirror", ["turn on the camera mirror", "turn off the camera mirror"]),
+        // Telling Hoverbird's developer about something it couldn't do (only when the user asks to report it)
+        Skill("report that", ["report that"]),
         // Controls
         Skill("mute the mic | unmute the mic | pin the island | unpin the island",
               ["mute the mic", "unmute the mic", "pin the island", "unpin the island"]),

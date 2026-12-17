@@ -315,6 +315,10 @@ final class UpdateInstaller: ObservableObject {
                 signingEnvironment["HB_ALLOW_ADHOC"] = "1"
             }
             write("Signing: \(plan)")
+            // Ask Hoverbird's Report keeps working in the new build: the same relay URL this copy was built with.
+            if let endpoint = AskReport.validEndpoint(Bundle.main.object(forInfoDictionaryKey: "HBReportEndpoint") as? String) {
+                signingEnvironment["HB_REPORT_ENDPOINT"] = endpoint.absoluteString
+            }
 
             try begin(.build)
             buildStarted = Date()

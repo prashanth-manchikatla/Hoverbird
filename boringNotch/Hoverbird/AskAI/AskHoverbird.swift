@@ -149,6 +149,11 @@ final class AskHoverbird: ObservableObject {
     private var awaitingConfirm: (commands: [AskCommand], heard: String, date: Date)?
     /// Stops the AI request in flight (closing, or asking something else).
     private var stopWork: (() -> Void)?
+    /// The request being handled was spoken (for the can't-do log).
+    private var lastSpoken = false
+    /// When Ask last went to another app or full-screen Space: "next one" / "previous one" then mean the
+    /// next full-screen app, not the next song.
+    private var lastSwitchAt: Date?
 
     private init() {}
 
@@ -183,6 +188,9 @@ final class AskHoverbird: ObservableObject {
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.sectionChanged() } }
             .store(in: &cancellables)
         // "Set up Apple's cloud model": a pill in the island when Add Shortcut was clicked in Shortcuts.
+        // The camera: it only takes a picture while its mirror shows in the island.
+        AskCamera.shared.previewShowing = { [weak self] in self?.cameraShowing ?? false }
+        AskCamera.shared.onFinish = { [weak self] stage in self?.cameraFinished(stage) }
         AskCloud.shared.$setup
             .removeDuplicates()
             .receive(on: RunLoop.main)
@@ -348,6 +356,8 @@ final class AskHoverbird: ObservableObject {
             return
         }
         guard micOn else { return }
+        // The listening view takes the mirror's place: a video stops (and is kept), a countdown is cancelled.
+        AskCamera.shared.endEarly()
         // Talking again: whatever was still being worked out is old now.
         request += 1
         cancelWork()
@@ -399,6 +409,12 @@ final class AskHoverbird: ObservableObject {
 
     private func handle(_ text: String, spoken: Bool = false) async {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        lastSpoken = spoken
+        // "Stop" while the camera records: the video ends and is kept, and the island shows it.
+        if AskCamera.shared.isRecording, Self.stopsCamera(said) {
+            AskCamera.shared.stop()
+            return
+        }
         preview = nil
         cancelWork()
         request += 1
@@ -423,12 +439,19 @@ final class AskHoverbird: ObservableObject {
             return
         }
         let available = NotificationAssistant.isAvailable
-        if let command = AskParser.parse(said) {
+        if var command = AskParser.parse(said) {
             if Self.goesToNotificationsAI(command, said: said, available: available) {
                 handOverToNotificationsAI(said)
-            } else {
-                await run(command, heard: said, request: mine)
+                return
             }
+            // "next one" right after going to a full-screen app means the next full-screen app.
+            if let step = Self.fullScreenStep(after: command, said: said, lastSwitch: lastSwitchAt) { command = .fullScreen(step) }
+            // "open the pod bay doors": no app has that name, so Hoverbird's AI works out what it is.
+            if !Self.appKnown(for: command), AskBrain.isAvailable {
+                await think(said, request: mine)
+                return
+            }
+            await run(command, heard: said, request: mine)
             return
         }
         if Self.goesToNotificationsAI(nil, said: said, available: available) {
@@ -476,6 +499,10 @@ final class AskHoverbird: ObservableObject {
         if command == .dismiss {
             endPresenting()
             return
+        }
+        switch command {
+        case .switchApp, .fullScreen: lastSwitchAt = Date()
+        default: break
         }
         if case .ask = command {
             // Answers can take a moment (a fresh Mac reading): show the bird working meanwhile.
@@ -565,7 +592,8 @@ final class AskHoverbird: ObservableObject {
     private func act(on thought: AskBrainThought, said: String, note: String, history: [AskTurn], request mine: Int) async {
         switch thought.kind {
         case .act?:
-            let commands = AskBrain.commands(fromLines: thought.lines)
+            // An app the model made up ("open fooapp") isn't offered.
+            let commands = AskBrain.commands(fromLines: thought.lines).filter(Self.appKnown)
             if commands.isEmpty {
                 show(notUnderstood(said), heard: said)
             } else if commands.contains(where: \.changesSomething) {
@@ -585,6 +613,8 @@ final class AskHoverbird: ObservableObject {
             }
         case .lookup?:
             await lookup(said, note: note, history: history, request: mine)
+        case .cannot?:
+            show(cantDo(said, why: AskCloud.tidy(thought.answer)), heard: said)
         case nil:
             show(notUnderstood(said), heard: said)
         }
@@ -714,16 +744,65 @@ final class AskHoverbird: ObservableObject {
         show(outcome, heard: heard)
     }
 
+    /// Neither the word rules nor Hoverbird's AI found anything to do: "Hoverbird can't do that yet", with
+    /// the suggestions, and Report (the request is kept in the can't-do log).
     private func notUnderstood(_ said: String) -> AskOutcome {
-        var outcome = AskOutcome(style: .unknown, symbol: "questionmark.bubble", title: "Not sure what you meant",
+        var outcome = AskOutcome(style: .unknown, symbol: "questionmark.bubble", title: "Hoverbird can't do that yet",
                                  detail: "Try one of these:", suggestions: AskCatalog.suggestions(for: said))
+        var why = "No word rule matched, and Hoverbird's AI found nothing in its list"
         if !AskBrain.isAvailable {
             outcome.detail = Defaults[.assistantEnabled]
                 ? "To chat and answer questions, Hoverbird needs Apple's on-device model (\(HoverbirdAI.shared.status.title.lowercased())). Or try:"
                 : "To chat and answer questions, turn on “Use AI in Hoverbird” in Settings › AI & Voice. Or try:"
             outcome.buttons = [AskButton(title: "AI settings", symbol: "gearshape", action: .openSettings("Assistant"))]
+            why = "No word rule matched (Hoverbird's AI was off or not ready)"
         }
+        outcome.cantDo = AskCantDo(understood: "Nothing Hoverbird knows", reason: why)
         return outcome
+    }
+
+    /// Hoverbird's AI says this is something Hoverbird can't do yet: its one-line reason, the suggestions,
+    /// and Report.
+    private func cantDo(_ said: String, why: String) -> AskOutcome {
+        let reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
+        var outcome = AskOutcome(style: .unknown, symbol: "hand.raised", title: "Hoverbird can't do that yet",
+                                 detail: reason.isEmpty ? "Try one of these:" : AskBrain.clip(reason, 160),
+                                 suggestions: AskCatalog.suggestions(for: said))
+        outcome.cantDo = AskCantDo(understood: "Something Hoverbird can't do", reason: reason.isEmpty ? "Hoverbird's AI said it can't do this yet" : reason)
+        return outcome
+    }
+
+    /// The app a command names is on this Mac (or is a section of the island), and a shortcut has a real
+    /// name (the AI sometimes writes "run shortcut shortcut"). Other commands: true.
+    static func appKnown(for command: AskCommand) -> Bool {
+        switch command {
+        case .openApp(let name), .switchApp(let name), .quitApp(let name, _, _):
+            return AskAppFinder.isHoverbird(name) || AskAppFinder.find(name) != nil || AskAppFinder.findRunning(name) != nil
+                || AskParser.section(named: name) != nil
+        case .runShortcut(let name):
+            let generic: Set<String> = ["shortcut", "a shortcut", "the shortcut", "my shortcut", "shortcut name", "name", "it", "that", "this"]
+            return !generic.contains(name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        default:
+            return true
+        }
+    }
+
+    /// "next", "next one", "previous one" within two minutes of going to another app or full-screen Space.
+    static func fullScreenStep(after command: AskCommand, said: String, lastSwitch: Date?, now: Date = Date()) -> AskFullScreenStep? {
+        guard let lastSwitch, now.timeIntervalSince(lastSwitch) < 120, case .media(let media) = command else { return nil }
+        let words = AskWords.prepare(said)
+        let next = ["next", "next 1", "the next 1", "next app", "next window"]
+        let previous = ["previous", "previous 1", "the previous 1", "prev", "previous app", "previous window", "last 1", "the last 1"]
+        if media == .next, next.contains(words) { return .next }
+        if media == .previous, previous.contains(words) { return .previous }
+        return nil
+    }
+
+    /// Words that end a camera video early ("stop", "stop recording", "that's enough").
+    static func stopsCamera(_ said: String) -> Bool {
+        ["stop", "stop it", "stop recording", "stop the recording", "stop the video", "stop video", "stop the camera",
+         "end the video", "end it", "finish", "done", "that is enough", "enough", "cut", "stop now", "end recording"]
+            .contains(AskWords.prepare(said))
     }
 
     private static func message(for error: Error) -> String {
@@ -756,14 +835,29 @@ final class AskHoverbird: ObservableObject {
     // MARK: Showing it in the island
 
     private func showThinking(_ words: String, note: String = AskHoverbird.workingOut) {
+        // A new request: the last answer's close timer mustn't close this one.
+        closeTask?.cancel()
         if thinkingNote != note { thinkingNote = note }
         phase = .thinking(words)
         present()
     }
 
+    /// A request Hoverbird couldn't do goes into the can't-do log (once), so Report can send it.
+    private func logCantDo(_ outcome: inout AskOutcome, heard: String) {
+        guard let cantDo = outcome.cantDo, outcome.report == nil, !heard.isEmpty else { return }
+        outcome.report = AskReport.shared.log(request: heard, spoken: lastSpoken, cantDo: cantDo)
+        // It stays while you decide whether to report it.
+        if AskReport.shared.canReport, outcome.closeAfter != nil { outcome.closeAfter = nil }
+    }
+
     /// A written answer in the island; while it's being written, each new word updates it in place.
     private func showReply(question: String, text: String, source: AskReplySource, streaming: Bool, caveat: String? = nil) {
-        let outcome = AskOutcome.reply(question: question, text: text, source: source, streaming: streaming, caveat: caveat)
+        var outcome = AskOutcome.reply(question: question, text: text, source: source, streaming: streaming, caveat: caveat)
+        // A finished answer from the Mac's model saying Hoverbird can't do it: Report shows under it.
+        if !streaming, source == .mac, AskBrain.saysCannot(text) {
+            outcome.cantDo = AskCantDo(understood: "A chat answer", reason: "Hoverbird's AI answered that it can't do this yet")
+            logCantDo(&outcome, heard: question)
+        }
         if presenting, case .result(let shown, _) = phase, shown.style == .reply, shown.title == question {
             phase = .result(outcome, heard: question)
             if !streaming { scheduleClose(outcome) }
@@ -788,7 +882,10 @@ final class AskHoverbird: ObservableObject {
     }
 
     private func show(_ outcome: AskOutcome, heard: String) {
+        var outcome = outcome
+        logCantDo(&outcome, heard: heard)
         closeTask?.cancel()
+        if outcome.style != .camera, !AskCamera.shared.isBusy { AskCamera.shared.reset() }
         if outcome.getsOutOfTheWay {
             // A screenshot or recording is starting: the capture closes the island itself.
             phase = .idle
@@ -832,11 +929,13 @@ final class AskHoverbird: ObservableObject {
         closeTask?.cancel()
         let isAnswer = outcome.closeAfter == nil
         let delay = outcome.closeAfter ?? Self.unreadAnswerTimeout
+        // The camera's view stays until its photo or video is done (cameraFinished schedules the close).
+        if outcome.style == .camera && AskCamera.shared.isBusy { return }
         closeTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard let self, !Task.isCancelled, self.presenting else { return }
             // Being read, still being written, or you're typing in the field: it stays.
-            if self.pointerInside || self.typing || self.isReplyStreaming { return }
+            if self.pointerInside || self.typing || self.isReplyStreaming || AskCamera.shared.isBusy { return }
             if isAnswer && self.pointerVisited { return }
             self.endPresenting()
         }
@@ -845,6 +944,9 @@ final class AskHoverbird: ObservableObject {
     /// The Ask view goes away: the island closes, or shows its section again if it was open before.
     func endPresenting() {
         closeTask?.cancel()
+        // The mirror goes away with the Ask view: a video stops (kept), a countdown is cancelled.
+        AskCamera.shared.endEarly()
+        AskCamera.shared.reset()
         cancelWork()
         request += 1
         awaitingConfirm = nil
@@ -873,6 +975,7 @@ final class AskHoverbird: ObservableObject {
         guard !open else { return }
         if typing, (typingScreen ?? "") == id || typingScreen == nil { AskFieldEditor.shared.close(keepIsland: true) }
         if openIslands.isEmpty { islandOpenedForAsk = false }
+        if openIslands.isEmpty { AskCamera.shared.endEarly() }
         guard presenting else { return }
         if let presentedScreen, presentedScreen != id { return }
         closeTask?.cancel()
@@ -901,6 +1004,7 @@ final class AskHoverbird: ObservableObject {
         guard BoringViewCoordinator.shared.currentView != .home else { return }
         if typing { AskFieldEditor.shared.close(keepIsland: true) }
         guard presenting else { return }
+        AskCamera.shared.endEarly()
         if case .listening = phase { cancelListening() }
         closeTask?.cancel()
         cancelWork()
@@ -910,10 +1014,29 @@ final class AskHoverbird: ObservableObject {
         presenting = false
     }
 
+    // MARK: The camera
+
+    /// The camera's view shows in an open island right now (Home, Ask presenting a camera result).
+    private var cameraShowing: Bool {
+        guard presenting, !openIslands.isEmpty, BoringViewCoordinator.shared.currentView == .home,
+              case .result(let outcome, _) = phase else { return false }
+        return outcome.style == .camera
+    }
+
+    /// The photo or video is saved (or it failed): the island shows it for a while, then steps aside.
+    private func cameraFinished(_ stage: AskCamera.Stage) {
+        guard cameraShowing, case .result(var outcome, let heard) = phase else { return }
+        if case .saved(_, let isVideo) = stage { remember(heard.isEmpty ? outcome.title : heard, isVideo ? "Video saved" : "Photo saved", local: true) }
+        outcome.closeAfter = 12
+        scheduleClose(outcome)
+        updateLock()
+    }
+
     /// Keeps the island open under the pointer while listening, working, writing an answer, or while you
     /// type in Home's field (ContentView's close rules).
     private func updateLock() {
         var busy = typing
+        if presenting && AskCamera.shared.isBusy { busy = true }
         if presenting {
             switch phase {
             case .listening, .thinking: busy = true

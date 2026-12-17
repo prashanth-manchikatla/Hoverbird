@@ -27,6 +27,7 @@ struct AskSettingsSection: View {
     @Default(.voiceEnabled) private var voiceEnabled
     @Default(.assistantEnabled) private var aiEnabled
     @ObservedObject private var cloud = AskCloud.shared
+    @ObservedObject private var report = AskReport.shared
 
     var body: some View {
         Section {
@@ -48,7 +49,7 @@ struct AskSettingsSection: View {
         } header: {
             Text("Ask Hoverbird")
         } footer: {
-            Text("Ask Hoverbird to do something (“start a 10 minute timer”, “show notifications”, “add buy milk to my to-dos”, “put Safari on the left and Notes on the right”, “turn on coffee and pause the music”) or ask it anything (“how are you?”, “what's playing?”, “write a polite reply saying I'm running late”). Hold Right Option, talk, and let go; press it twice to keep listening and once more when you're done. Or click the Ask field at the bottom of Home (or tap Right Option) and type right there. Ask lives in Home: you type there and the answers show there, and nothing opens beside the island. Hoverbird's own actions and chat are worked out on this Mac by Apple's on-device model; answers show in the island and nothing is spoken. If Hoverbird isn't sure what you meant, it asks before changing anything.")
+            Text("Ask Hoverbird to do something (“start a 10 minute timer”, “show notifications”, “add buy milk to my to-dos”, “put Safari on the left and Notes on the right”, “open Safari”, “switch to Xcode”, “take a picture”, “turn on coffee and pause the music”) or ask it anything (“how are you?”, “what's playing?”, “write a polite reply saying I'm running late”). Hold Right Option, talk, and let go; press it twice to keep listening and once more when you're done. Or click the Ask field at the bottom of Home (or tap Right Option) and type right there. Ask lives in Home: you type there and the answers show there, and nothing opens beside the island. Hoverbird's own actions and chat are worked out on this Mac by Apple's on-device model; answers show in the island and nothing is spoken. If Hoverbird isn't sure what you meant, it asks before changing anything.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: enabled) { AskHoverbird.shared.settingsChanged() }
@@ -83,6 +84,24 @@ struct AskSettingsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task { await cloud.refresh(force: true) }
+
+        Section {
+            HStack {
+                Text(report.count == 1 ? "1 request kept" : "\(report.count) requests kept")
+                Spacer()
+                Button("Clear") { report.clear() }
+                    .disabled(report.count == 0)
+            }
+            if !report.canReport {
+                Text("This copy of Hoverbird was built without a way to send reports, so Report doesn't show.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("What Hoverbird can't do yet")
+        } footer: {
+            Text("When Hoverbird can't do something you ask, the island says so and offers Report. Each request it couldn't do is kept in a log on this Mac (the last \(AskReport.keep)): what you asked, whether you said or typed it, what went wrong, and Hoverbird's and macOS's versions. Never your notifications, clipboard or screen. Report sends that one request and the versions to Hoverbird's developer, only when you click it (or say “report that”), so a later version can do it. Nothing else leaves this Mac.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder
