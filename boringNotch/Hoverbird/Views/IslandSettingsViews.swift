@@ -840,6 +840,7 @@ struct LabeledSlider: View {
 struct AwakeSettings: View {
     @ObservedObject private var awake = AwakeManager.shared
     @Default(.awakeLowBatteryCutoff) private var cutoff
+    @Default(.awakeOnByDefault) private var onByDefault
 
     var body: some View {
         Form {
@@ -854,6 +855,19 @@ struct AwakeSettings: View {
                 KeyboardShortcuts.Recorder("Toggle shortcut:", name: .toggleAwake)
             } footer: {
                 footnote("In the island: click the cup to toggle, click-and-hold (or right-click) for 15 min … 8 h, “until” a time, or indefinitely.")
+            }
+            Section {
+                Toggle("Turn Awake on by default", isOn: Binding(
+                    get: { onByDefault },
+                    set: { on in
+                        onByDefault = on
+                        awake.onByDefaultChanged(on)
+                    }))
+                    .accessibilityIdentifier("awake.on-by-default")
+            } header: {
+                Text("On by default")
+            } footer: {
+                footnote("Awake turns on by itself every time Hoverbird starts — after a restart, when you log in, and after you install a new version — and stays on until you turn it off. Turning this on also starts Awake now. Lid-closed mode is never switched on at start (it needs your password), and on battery it waits until you're above the cut-off below.")
             }
             Section {
                 Defaults.Toggle("Keep the display on (not just the Mac)", key: .awakeKeepDisplayOn)
@@ -883,7 +897,6 @@ struct AwakeSettings: View {
 // MARK: - Clipboard
 
 struct ClipboardSettings: View {
-    @Default(.clipboardHistoryLimit) private var limit
     @Default(.clipboardIgnoredApps) private var ignoredApps
     @ObservedObject private var clipboard = ClipboardManager.shared
 
@@ -891,8 +904,6 @@ struct ClipboardSettings: View {
         Form {
             Section {
                 Defaults.Toggle("Keep clipboard history", key: .clipboardEnabled)
-                LabeledSlider(title: "History size", value: Binding(
-                    get: { Double(limit) }, set: { limit = Int($0) }), range: 20...200, step: 10, unit: "items")
                 KeyboardShortcuts.Recorder("Open clipboard:", name: .openClipboard)
                 Defaults.Toggle("Press ⌘C twice to open the clipboard", key: .clipboardDoubleCopyOpens)
                 Defaults.Toggle("Clicking an item pastes it into the front app", key: .clipboardPasteOnSelect)
@@ -901,6 +912,16 @@ struct ClipboardSettings: View {
                 KeyboardShortcuts.Recorder("Paste as plain text:", name: .pastePlainText)
             } footer: {
                 footnote("⌘C ⌘C and paste-on-click need Accessibility. History is stored only on this Mac (Application Support/Hoverbird).")
+            }
+            Section {
+                ForEach(ClipBucket.allCases) { bucket in
+                    ClipLimitRow(bucket: bucket,
+                                 status: clipboard.limitStatuses.first { $0.bucket == bucket })
+                }
+            } header: {
+                Text("History limits")
+            } footer: {
+                footnote("Each kind keeps at most this many items. When one is full, every new copy of that kind replaces its oldest item, and a small note at the bottom of the Clipboard section says so: yellow when nearly full (70%), orange when full. Lowering a limit removes the oldest items of that kind right away. Pinned items are always kept and don't count.")
             }
             Section {
                 Defaults.Toggle("Ignore passwords and concealed items", key: .clipboardIgnoreConcealed)
@@ -932,6 +953,56 @@ struct ClipboardSettings: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Clipboard")
+    }
+}
+
+/// One kind's limit: type a number or step by 5. Shows how many are saved, coloured like the
+/// island's warning line.
+private struct ClipLimitRow: View {
+    let bucket: ClipBucket
+    let status: ClipLimitStatus?
+    @State private var value: Int
+
+    init(bucket: ClipBucket, status: ClipLimitStatus?) {
+        self.bucket = bucket
+        self.status = status
+        _value = State(initialValue: bucket.limit)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label(bucket.title, systemImage: bucket.symbol)
+            Spacer()
+            if let status {
+                Text("\(status.count) saved")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(color(status.level))
+            }
+            TextField("", value: Binding(get: { value }, set: { set($0) }), format: .number)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 52)
+                .accessibilityIdentifier("clipboard.limit.\(bucket.rawValue)")
+            Stepper("", value: Binding(get: { value }, set: { set($0) }), in: bucket.range, step: 5)
+                .labelsHidden()
+        }
+        .onReceive(Defaults.publisher(bucket.key, options: []).map(\.newValue).receive(on: RunLoop.main)) { stored in
+            value = bucket.clamped(stored)
+        }
+        .help("Keep at most this many \(bucket.title.lowercased()) items (\(bucket.range.lowerBound)–\(bucket.range.upperBound)). When full, a new one replaces the oldest.")
+    }
+
+    private func set(_ new: Int) {
+        let clamped = bucket.clamped(new)
+        value = clamped
+        if Defaults[bucket.key] != clamped { Defaults[bucket.key] = clamped }
+    }
+
+    private func color(_ level: ClipLimitStatus.Level) -> Color {
+        switch level {
+        case .ok: return .secondary
+        case .nearlyFull: return .yellow
+        case .full: return .orange
+        }
     }
 }
 

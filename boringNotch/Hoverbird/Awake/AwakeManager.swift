@@ -82,16 +82,45 @@ final class AwakeManager: ObservableObject {
         start(until: end)
     }
 
-    func start(until date: Date?) {
+    /// `lidClosedDefault: false` leaves lid-closed mode alone even when Settings asks for it on
+    /// every start: it needs the administrator password, and a start nobody clicked must never ask.
+    func start(until date: Date?, lidClosedDefault: Bool = true, message: String? = nil) {
         if let date, date <= Date() { return }
         if !hasAssertion { createAssertion() }
         endDate = date
         isActive = true
         scheduleEnd()
-        announce(.started(date.map { "Until \(Self.timeFormatter.string(from: $0))" } ?? "Keeping your Mac awake"))
-        if Defaults[.awakeLidClosedDefault] && !lidClosedMode {
+        announce(.started(message ?? date.map { "Until \(Self.timeFormatter.string(from: $0))" } ?? "Keeping your Mac awake"))
+        if lidClosedDefault && Defaults[.awakeLidClosedDefault] && !lidClosedMode {
             Task { await setLidClosedMode(true) }
         }
+    }
+
+    // MARK: - On by default
+
+    /// Called once at launch (after the lid-sleep recovery): Settings › Awake › "On by default"
+    /// turns Awake on until you turn it off, at every start of Hoverbird, which includes the
+    /// first start after installing a new version.
+    func startAtLaunchIfWanted() {
+        let battery = BatteryStatusViewModel.shared
+        guard Self.shouldStartAtLaunch(onByDefault: Defaults[.awakeOnByDefault], alreadyActive: isActive,
+                                       pluggedIn: battery.isPluggedIn, batteryLevel: battery.levelBattery,
+                                       cutoff: Defaults[.awakeLowBatteryCutoff]) else { return }
+        start(until: nil, lidClosedDefault: false, message: "Awake is on by default")
+    }
+
+    /// Turning "On by default" on also starts Awake now, so the option visibly does something.
+    func onByDefaultChanged(_ on: Bool) {
+        if on && !isActive { start(until: nil, lidClosedDefault: false, message: "Awake is on by default") }
+    }
+
+    /// Pure rule for the launch start. Not when it's already on, and not on a battery that is
+    /// already at or below the "Stop on battery at" cut-off (it would stop again at once).
+    nonisolated static func shouldStartAtLaunch(onByDefault: Bool, alreadyActive: Bool, pluggedIn: Bool,
+                                                batteryLevel: Float, cutoff: Int) -> Bool {
+        guard onByDefault, !alreadyActive else { return false }
+        if !pluggedIn, cutoff > 0, batteryLevel > 0, batteryLevel <= Float(cutoff) { return false }
+        return true
     }
 
     func stop(reason: String = "Your Mac can sleep again") {

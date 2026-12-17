@@ -52,6 +52,8 @@ let suites: [TestSuite] = [
     meetingAlertTests,
     assistantCoreTests,
     smartActionsTests,
+    awakeOnByDefaultTests,
+    clipboardLimitTests,
     notificationAITests,
 ]
 

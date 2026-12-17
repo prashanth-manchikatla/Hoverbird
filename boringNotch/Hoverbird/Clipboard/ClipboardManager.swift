@@ -74,6 +74,15 @@ final class ClipboardManager: ObservableObject {
     private init() {
         thumbnailCache.countLimit = 40
         load()
+        migrateLimitsIfNeeded()
+        // A lowered limit takes effect at once: the oldest items of that kind go.
+        Defaults.publisher(keys: ClipBucket.allCases.map { $0.key as Defaults._AnyKey }, options: [])
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                if self.prune() { self.scheduleSave() }
+            }
+            .store(in: &cancellables)
         Defaults.publisher(.clipboardEnabled)
             .receive(on: RunLoop.main)
             .sink { [weak self] change in
@@ -313,17 +322,30 @@ final class ClipboardManager: ObservableObject {
 
     // MARK: - Persistence
 
-    private func prune() {
-        let limit = max(10, Defaults[.clipboardHistoryLimit])
-        var unpinnedSeen = 0
-        var kept: [ClipItem] = []
-        for item in items {
-            if item.pinned { kept.append(item); continue }
-            unpinnedSeen += 1
-            if unpinnedSeen <= limit { kept.append(item) } else { removeImage(of: item) }
-        }
-        if kept.count != items.count { items = kept }
+    /// Each kind is a ring (ClipboardLimits): past its limit, the oldest unpinned items of that
+    /// kind go. Returns whether anything was removed.
+    @discardableResult
+    private func prune() -> Bool {
+        let drop = ClipLimits.overflow(items, limit: { $0.limit })
+        guard !drop.isEmpty else { return false }
+        let ids = Set(drop.map(\.id))
+        drop.forEach(removeImage)
+        items.removeAll { ids.contains($0.id) }
+        return true
     }
+
+    /// Per-kind limits, once: a kind already over its new limit gets a limit that fits it, so
+    /// updating Hoverbird never deletes history by itself (the user lowers it in Settings).
+    private func migrateLimitsIfNeeded() {
+        guard !Defaults[.clipboardLimitsMigrated] else { return }
+        Defaults[.clipboardLimitsMigrated] = true
+        for (bucket, limit) in ClipLimits.migratedLimits(items, current: { $0.limit }) {
+            Defaults[bucket.key] = limit
+        }
+    }
+
+    /// Statuses of every kind, for the warning line and Settings.
+    var limitStatuses: [ClipLimitStatus] { ClipLimits.statuses(items, limit: { $0.limit }) }
 
     private func removeImage(of item: ClipItem) {
         guard let file = item.imageFile else { return }
