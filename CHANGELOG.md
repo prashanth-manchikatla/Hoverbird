@@ -27,6 +27,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A shortcut that opens the island did nothing while the pointer sat on the very top edge of the screen**,
   exactly where you reach for the island. ⌘⇧V (Clipboard) and ⌃⌥S (Ask about Screen) now open it there too.
 
+## [1.2.0] — 2026-12-17
+
+### Added
+
+- **Awake can be on by default.** Switch on *Settings › Awake › Turn Awake on by default* (or hold the island's
+  Coffee button: *On by default (every start)*) and Awake turns itself on every time Hoverbird starts — at
+  login, after a restart and after an update — so updating Hoverbird no longer lets your Mac fall asleep. It
+  doesn't turn on lid-closed mode by itself, and on battery it waits while the charge is at or below your
+  battery cut-off.
+- **A clipboard limit for each kind.** *Settings › Clipboard › History limits* sets how many texts, links,
+  images and files Hoverbird keeps (50, 30, 20 and 20 to start). Once a kind is full, each new copy replaces
+  the oldest one of that kind, so a run of copied links never pushes out your text. Pinned items don't count
+  and are never removed.
+- **A small note when a kind fills up**, at the very bottom of the Clipboard section: yellow from 70%, orange
+  when it's full, with how many are saved and where to raise the limit. Click it to open the setting. With
+  one kind's filter on, its count reads like *21/30*.
+
+### Changed
+
+- The single *History size* slider is replaced by the limits for each kind. When you update, a kind that
+  already holds more than its new limit gets a limit that fits it, so nothing is deleted.
+
 ## [1.1.2] — 2026-12-12
 
 ### Fixed
