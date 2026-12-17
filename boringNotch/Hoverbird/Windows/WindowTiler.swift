@@ -192,6 +192,29 @@ final class WindowTiler: ObservableObject {
         return result.sorted { (order[$0.windowNumber ?? 0] ?? Int.max) < (order[$1.windowNumber ?? 0] ?? Int.max) }
     }
 
+    /// One app's tileable windows (on this Space, plus its main / focused window), front to back. Ask
+    /// Hoverbird waits on this for an app it just opened, or one coming out of hiding.
+    func windows(ofPID pid: pid_t) -> [WindowInfo] {
+        guard AXIsProcessTrusted(), let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return [] }
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.3)
+        var seen: [AXUIElement] = []
+        var result: [WindowInfo] = []
+        let candidates = AX.elements(element, kAXFocusedWindowAttribute as String) + AX.elements(element, kAXMainWindowAttribute as String)
+            + AX.elements(element, kAXWindowsAttribute as String)
+        for window in candidates where isTileable(window) && !seen.contains(where: { CFEqual($0, window) }) {
+            seen.append(window)
+            result.append(info(for: window, app: app))
+        }
+        return result
+    }
+
+    /// The window with this window-server number, if its app shows it to Accessibility (a full-screen
+    /// window on another Space usually does, as the app's main window).
+    func window(number: CGWindowID, pid: pid_t) -> WindowInfo? {
+        windows(ofPID: pid).first { $0.windowNumber == number }
+    }
+
     private func isTileable(_ window: AXUIElement) -> Bool {
         guard AX.subrole(window) == (kAXStandardWindowSubrole as String) else { return false }
         if (AX.attribute(window, kAXMinimizedAttribute as String) as? Bool) == true { return false }
@@ -344,6 +367,12 @@ final class WindowTiler: ObservableObject {
                 app.activate()
             }
         }
+    }
+
+    /// Waits until the windows have been moved (arrange's glass and the exit from full screen take a moment).
+    func arrangeAndWait(_ layout: TileLayout, windows: [WindowInfo?], on screen: NSScreen? = nil) async {
+        await arrangeNow(layout, windows: windows, on: screen)
+        try? await Task.sleep(for: .milliseconds(400))
     }
 
     func raise(_ window: WindowInfo) {

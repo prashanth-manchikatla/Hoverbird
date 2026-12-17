@@ -1,8 +1,9 @@
 # Privacy
 
-Hoverbird has **no accounts, no analytics and no telemetry**. It doesn't phone home, and it has no
-server of its own. Everything below runs on your Mac; the few features that talk to the internet say so,
-and each one is either essential to what you asked for or switched off until you turn it on.
+Hoverbird has **no accounts, no analytics and no telemetry**. It doesn't phone home. Everything below runs on
+your Mac; the few features that talk to the internet say so, and each one is either essential to what you asked
+for or switched off until you turn it on. The only thing that ever goes to Hoverbird's developer is a
+**Report** you click yourself (see *Ask Hoverbird's Report* below).
 
 ## What stays on your Mac
 
@@ -17,7 +18,9 @@ and each one is either essential to what you asked for or switched off until you
 | Smart Actions | Only the text you pick: a clipboard item, the text in a clipboard image, or the text in a screen area you select (read with Apple's on-device Vision) | Sent only to Apple's on-device model and translator on this Mac, never to a server. The result stays in memory until you copy it, paste it or save it to Notes, and is dropped when you close it |
 | AI in Notifications | The notifications Hoverbird already mirrors (above), only when you ask the ✨ to summarize, explain or answer a question about them | Sent only to Apple's on-device model on this Mac, never to a server. The answer stays in memory and is dropped when you close it. Showing, ranking, marking and deleting don't use the model |
 | Talking to Hoverbird | Your voice, only while you hold the talk shortcut or press **Say** / **Try voice** | Turned into text on this Mac by Apple's on-device recognizer. Audio is never written anywhere; the words stay in memory. macOS shows its orange microphone dot while Hoverbird listens |
-| Ask Hoverbird | What you type or say to it (your voice as in *Talking to Hoverbird*). To answer: the notifications Hoverbird already mirrors; this Mac's CPU, memory and temperature, and the busiest apps, only when you ask; your open windows, only when you ask to arrange them; which of Hoverbird's switches and shortcuts are on; and, for Apple's on-device model, a short “right now” note: the time, what's playing, your timers, Coffee, the battery, the weather Hoverbird already shows, your next event's title and time, the number of unread notifications and the app in front | Understood on this Mac: Hoverbird's own rules first, then Apple's on-device model, which also writes chat answers. Only questions of fact, and only once you've set up Apple's cloud model, go to Apple (see below). Nothing is written down; the last three questions and answers stay in memory for five minutes, so follow-ups make sense |
+| Ask Hoverbird | What you type or say to it (your voice as in *Talking to Hoverbird*). To answer: the notifications Hoverbird already mirrors; this Mac's CPU, memory and temperature, and the busiest apps, only when you ask; your open windows, only when you ask to arrange them; which of Hoverbird's switches and shortcuts are on; and, for Apple's on-device model, a short “right now” note: the time, what's playing, your timers, Coffee, the battery, the weather Hoverbird already shows, your next event's title and time, the number of unread notifications and the app in front. When you ask to open, quit, switch to or split apps: the names of the apps in your Applications folders and of the apps running, and Mission Control's list of Spaces (which apps are in full screen) | Understood on this Mac: Hoverbird's own rules first, then Apple's on-device model, which also writes chat answers. Only questions of fact, and only once you've set up Apple's cloud model, go to Apple (see below). The last three questions and answers stay in memory for five minutes, so follow-ups make sense. Requests Hoverbird couldn't do are kept in a log (next row) |
+| Ask Hoverbird · can't-do log | Only requests Hoverbird couldn't do: the words as you said or typed them, whether you said or typed them, what Hoverbird made of them and why it couldn't, the time, and Hoverbird's and macOS's versions. Never notification text, the clipboard or anything on the screen | `Application Support/Hoverbird/ask-cant-do.json` (owner-only), the last 200. Clear it in *Settings › AI & Voice › What Hoverbird can't do yet* |
+| Ask Hoverbird · camera | The camera (and, for a video, the microphone), only for the photo or video you asked for, while its mirror shows in the island | Your capture folder |
 | Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
 | Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays; for other streaming services in a browser or web app, the address of the page that's playing (through Accessibility, once per title) | In memory |
@@ -36,6 +39,15 @@ or anything else on it. Apple's Private Cloud Compute processes the request and 
 promise for Apple Intelligence). On the way, the question and the answer are in two small files that only you can
 read, deleted as soon as the answer is back. Hoverbird's own actions and chat never leave your Mac. Switch it off
 with *Send questions of fact to Apple's cloud model*, or delete the shortcut in Shortcuts.
+
+**Ask Hoverbird's Report:** when Hoverbird can't do something you asked, the island says so and offers **Report**,
+with a line saying what it sends. Nothing is sent unless you click it (or say “report that”). Sent: that one
+request (the words you used, up to 500 characters), whether you said or typed it, what Hoverbird made of it and
+why it couldn't, the time, and Hoverbird's and macOS's versions. Never sent: your name, email, Apple account or
+any identifier of you or your Mac, other requests, notifications, the clipboard, or anything on your screen. It
+goes to a small Google Apps Script web app run by Hoverbird's developer, which emails it to the developer, so a
+later version can do it. Builds made without that web app's address (for example your own, unless you set one up
+as in [Scripts/report-relay](../Scripts/report-relay/README.md)) don't show Report at all.
 
 **Ask Hoverbird's key:** to notice Right Option, Hoverbird watches only the modifier keys (⇧ ⌃ ⌥ ⌘) going down
 and up, never which other keys you press. While you hold Right Option it reads only the system's running count of
@@ -62,6 +74,7 @@ app that isn't sandboxed — see [docs/security.md](security.md).
 | AI Usage · API accounts *(opt-in)* | `openrouter.ai`, `api.openai.com`, `api.deepseek.com` | Every 10 minutes, only for keys you added |
 | Update check | `api.github.com` (this repository's releases; for a build made from source, a compare of its commit with the newest release) — no cookies; the User-Agent says only the version | Once a day (a check that failed: again after 10 minutes, then less often — at most every two hours); turn it off in *Settings › About › Updates* |
 | Update Now | `github.com` — that release's zip and checksum (GitHub serves the files from `*.githubusercontent.com`), or for a build of your own, its source with git | Only when you click Update Now |
+| Ask Hoverbird · Report | `script.google.com` (the developer's Apps Script web app; Google answers from `script.googleusercontent.com`) — no cookies; only the one request and versions above | Only when you click Report (or say “report that”) |
 
 ### Live limits and sign-ins
 
@@ -86,9 +99,9 @@ API keys you add in Settings are stored in the macOS Keychain and sent only to t
 
 | Permission | Why |
 |---|---|
-| Accessibility | Notification mirroring, media control fallbacks, window snapping, paste, Ask Hoverbird's Right Option key |
+| Accessibility | Notification mirroring, media control fallbacks, window snapping, paste, Ask Hoverbird's Right Option key, and its split screen and full-screen switching |
 | Screen & System Audio Recording | Screenshots, recording, the live video in the artwork, Copy Text |
-| Camera / Microphone | The mirror, photos and videos; the microphone only while recording, or while you talk to Hoverbird |
+| Camera / Microphone | The mirror, photos and videos (also when you ask Hoverbird for one); the microphone only while recording, or while you talk to Hoverbird |
 | Calendars & Reminders | Upcoming meetings, reminders next to the calendar |
 | Location | Weather and the Wi-Fi network name |
 | Bluetooth | Accessory batteries |

@@ -28,7 +28,8 @@ enum AskParser {
 
     /// The rules, in the order they're tried (the first sure one wins).
     private static let rules: [(AskContext) -> AskCommand?] = [
-        dismiss, capture, timer, note, todo, awake, cloudModel, clipboard, windows, controls, settings, question, navigation,
+        dismiss, camera, capture, timer, note, todo, awake, cloudModel, clipboard, windows, controls, settings, question, navigation,
+        apps,
     ]
 
     // MARK: Close
@@ -37,10 +38,57 @@ enum AskParser {
         "cancel", "never mind", "nevermind", "close", "close it", "close this", "close the island",
         "close hoverbird", "hide", "hide it", "hide hoverbird", "dismiss", "stop", "stop listening",
         "nothing", "forget it", "go away", "exit", "that is all", "no thanks", "no",
+        // "quit hoverbird" (its name comes off as a polite word): the island closes; Hoverbird never quits itself.
+        "quit",
     ]
 
     static func dismiss(_ c: AskContext) -> AskCommand? {
         dismissPhrases.contains(c.s) ? .dismiss : nil
+    }
+
+    // MARK: The camera
+
+    /// Words that make a picture or a recording about the screen, not the camera.
+    private static let screenishWords = ["screen", "display", "window", "desktop", "area", "region", "selection", "part",
+                                         "portion", "full screen", "whole screen", "entire screen", "clipboard", "tab"]
+
+    /// "take a picture", "take a selfie", "record a 10 second video", "record video for 2 minutes",
+    /// "record me" (the camera), and the island's mirror ("open camera", "turn off the camera").
+    /// "record my screen", "screen recording", "record an area" stay screen recordings (capture).
+    static func camera(_ c: AskContext) -> AskCommand? {
+        let device = #"(?:camera|webcam|mirror|camera mirror|front camera|face camera|facetime camera)"#
+        if c.matches(#"^(?:open|show|turn on|switch on|start|enable)(?: the| my)? "# + device + "$")
+            || ["camera", "mirror", "camera on", "mirror on"].contains(c.s) {
+            return .mirror(true)
+        }
+        if c.matches(#"^(?:close|hide|turn off|switch off|stop|disable)(?: the| my)? "# + device + "$")
+            || ["camera off", "mirror off"].contains(c.s) {
+            return .mirror(false)
+        }
+        if c.matches(#"^toggle(?: the| my)? "# + device + "$") { return .mirror(nil) }
+        guard !c.hasAny(screenishWords) else { return nil }
+        let photo = #"(?:picture|photo|pic|selfie|photograph|portrait)"#
+        if c.matches(#"^(?:take|click|capture|snap|shoot|grab|get|make)(?: me| us)?(?: a| an| my| one| the| our)?(?: quick| new| nice)? "# + photo
+                     + #"(?: of me| of myself| of us| with the camera| with my camera| with the webcam| from the camera| using the camera| on the camera)?$"#)
+            || ["selfie", "say cheese", "take my picture", "take my photo"].contains(c.s) {
+            return .camera(.photo)
+        }
+        let video = c.hasAny(["video", "videos", "clip", "movie", "vlog", "selfie video"])
+        let ofMe = c.hasAny(["camera", "webcam", "selfie", "me", "myself", "my face", "us"])
+        let verb = c.hasAny(["record", "recording", "take", "shoot", "film", "make", "capture"])
+        // Not a camera video: stopping or playing one, a call, a voice memo.
+        let other = c.hasAny(["stop", "end", "finish", "cancel", "pause", "play", "resume", "watch", "open", "show",
+                              "call", "meeting", "chat", "voice", "audio", "memo", "sound"])
+        if !other && ((video && verb) || (c.hasAny(["record", "film"]) && ofMe)) {
+            return .camera(.video(seconds: videoSeconds(c)))
+        }
+        return nil
+    }
+
+    /// How long a camera video should be: "10 second", "for 2 minutes", "a few seconds" (5); nil = until stopped.
+    static func videoSeconds(_ c: AskContext) -> Int? {
+        if c.hasAny(["a few seconds", "few seconds", "some seconds", "couple of seconds"]) { return 5 }
+        return AskDurations.seconds(in: c.s)
     }
 
     // MARK: Capture
@@ -78,7 +126,7 @@ enum AskParser {
         // "window selection", "full screen capture", "area screenshot", "clipboard capture" …
         let shotWords = ["screenshot", "screenshots", "screen capture", "screen grab", "print screen"]
         let saysShot = c.hasAny(shotWords)
-            || (c.hasAny(["capture", "snapshot", "grab", "snap"]) && c.hasAny(screenWords))
+            || (c.hasAny(["capture", "snapshot", "grab", "snap", "picture", "photo", "pic"]) && c.hasAny(screenWords))
             || c.matches(#"^(?:window|area|region|full screen|fullscreen|whole screen|entire screen) (?:selection|capture|shot)$"#)
         guard saysShot else { return nil }
         let toClipboard = c.has("clipboard") || c.hasAny(["copy a screenshot", "copy screenshot", "copy the screen",
@@ -107,7 +155,7 @@ enum AskParser {
             if c.hasAny(["stop", "pause", "resume", "continue", "end"]) { return .pauseTimers }
             return .stopwatch
         }
-        if timerWord && c.hasAny(["cancel", "stop", "end", "clear", "delete", "remove", "kill", "dismiss", "turn off", "silence"]) {
+        if timerWord && c.hasAny(["cancel", "stop", "end", "clear", "delete", "remove", "kill", "dismiss", "turn off", "silence", "close"]) {
             return .cancelTimers
         }
         if timerWord && c.hasAny(["pause", "resume", "continue", "unpause"]) { return .pauseTimers }
@@ -268,7 +316,22 @@ enum AskParser {
         }
         if c.matches(#"^(?:split|divide)(?: the| my)? (?:screen|display|windows|desktop)(?: in half| in 2| into 2| in two| into two)?$"#)
             || ["side by side", "split screen", "split view", "split"].contains(c.s) {
-            return .split([], .columns) // the two front windows
+            return .split([], .columns) // the front window and the next full-screen app (else the two front windows)
+        }
+        // "next full-screen window", "go to the previous full screen app", "switch full screen windows"
+        if let g = c.groups(#"^(?:switch to |go to |go back to |show |move to |jump to |take me to |open )?(?:the )?(next|previous|prev|last|other) full screen(?: window| app| application| space| desktop)?s?$"#) {
+            return .fullScreen(g[1] == "next" || g[1] == "other" ? .next : .previous)
+        }
+        if c.matches(#"^(?:switch|change|cycle|flip|toggle|swap)(?: between)?(?: the| my)? full screen(?: window| app| application| space)?s?$"#) {
+            return .fullScreen(.next)
+        }
+        // "split with slack", "split screen with xcode", "split with the next full screen app"
+        if let g = c.groups(#"^(?:split|share|divide)(?: the| my)?(?: screen| view| display)? with (?:the |my )?(.+)$"#) {
+            if AskRegex.groups(#"^(?:next|other) full screen(?: window| app| application)?$"#, in: g[1]) != nil { return .split([], .columns) }
+            let apps = AskWindowWords.apps(in: g[1])
+            if apps.count == 1, let app = apps.first, app.split(separator: " ").count <= 4 {
+                return .split([AskCommand.frontWindow, AskWindowWords.isFrontWindow(app) ? AskCommand.frontWindow : c.recase(app)], .columns)
+            }
         }
         // "put chrome on the left and slack on the right"
         let placed = AskWindowWords.placements(in: c.s)
@@ -285,6 +348,15 @@ enum AskParser {
         if let g = c.groups(#"^(?:split|tile|arrange|divide)(?: the screen| my screen| screen)?(?: between| with| for| into| in)? (.+)$"#) {
             let apps = AskWindowWords.apps(in: g[1])
             if apps.count >= 2 { return .split(apps.map(c.recase), .columns) }
+        }
+        // "put xcode next to safari": Safari stays on the left, Xcode goes beside it.
+        if let g = c.groups(#"^(?:put |place |move |show |open |snap )?(.+?) next to (.+)$"#) {
+            let moving = AskWindowWords.clean(g[1]), staying = AskWindowWords.clean(g[2])
+            let short = { (s: String) in !s.isEmpty && s.split(separator: " ").count <= 4 }
+            if short(moving), short(staying), staying != "each other", !moving.contains(" and ") {
+                let side = { (s: String) in AskWindowWords.isFrontWindow(s) ? AskCommand.frontWindow : c.recase(s) }
+                return .split([side(staying), side(moving)], .columns)
+            }
         }
         if let g = c.groups(#"^stack (.+)$"#) {
             let apps = AskWindowWords.apps(in: g[1])
@@ -344,8 +416,15 @@ enum AskParser {
         if c.matches(#"^(?:play pause|toggle play|toggle playback|play or pause)$"#) { return .media(.toggle) }
         if c.matches(#"^(?:play|resume|continue|unpause)(?: the| my)?(?: music| song| video| track| media| playback| audio| it)?$"#) { return .media(.play) }
         if c.matches(#"^(?:pause|stop)(?: the| my)? (?:music|song|video|track|media|playback|audio|it)$"#) || c.s == "pause" { return .media(.pause) }
-        if c.matches(#"^(?:(?:play )?(?:the )?next(?: song| track| video| 1| one)?|skip(?: this| the)?(?: song| track| video)?)$"#) { return .media(.next) }
-        if c.matches(#"^(?:(?:play )?(?:the )?previous(?: song| track| video| 1| one)?|prev|go back a (?:song|track)|last (?:song|track))$"#) { return .media(.previous) }
+        if c.matches(#"^(?:(?:play )?(?:the )?next(?: song| track| video| 1| one)?|skip(?: this| the)?(?: song| track| video)?)$"#)
+            || c.matches(#"^(?:switch to|go to|skip to|play) the next (?:song|track|video)$"#) { return .media(.next) }
+        if c.matches(#"^(?:(?:play )?(?:the )?previous(?: song| track| video| 1| one)?|prev|go back a (?:song|track)|last (?:song|track))$"#)
+            || c.matches(#"^(?:switch to|go to|go back to|play) the (?:previous|last) (?:song|track|video)$"#) { return .media(.previous) }
+
+        if c.matches(#"^(?:report|send|submit)(?: it| that| this| the last one| the problem| a report| the request)?(?: to the developer| to hoverbird| to the developers)?$"#)
+            || ["send a report", "send feedback", "report a problem", "report this problem"].contains(c.s) {
+            return .report
+        }
 
         if let g = c.groups(#"^(?:run|start|launch|do)(?: the| my)? shortcut (.+)$"#) ?? c.groups(#"^run(?: the| my)? (.+?)(?: shortcut)?$"#) {
             return .runShortcut(c.recase(g[1]))
@@ -408,6 +487,10 @@ enum AskParser {
             (["whatsapp"], "whatsapp"), (["slack"], "slack"), (["sms", "imessage", "text messages", "texts"], "messages"),
             (["telegram"], "telegram"), (["teams"], "teams"), (["discord"], "discord"), (["signal"], "signal"),
         ]
+        // "show slack" / "go to whatsapp" bring the app forward (apps rule); "check slack" reads its messages.
+        if c.matches(#"^(?:show|open|switch to|go to|bring up|pull up|launch|quit|close)(?: the| my)? (?:slack|whatsapp|telegram|teams|discord|signal)(?: app)?$"#) {
+            return nil
+        }
         let app = messengers.first { c.hasAny($0.words) }?.app
         if (app != nil || c.hasAny(["message", "messages", "dm", "dms", "chats", "chat"])) && c.hasAny(asking) {
             return .ask(.lastMessages(app: app))
@@ -438,22 +521,80 @@ enum AskParser {
         (["home", "music", "now playing", "player", "media", "song", "the song", "video"], .home),
     ]
 
+    static func sectionByWords(_ words: String) -> AskSection? {
+        sectionWords.first { $0.words.contains(words) }?.section
+    }
+
     static func navigation(_ c: AskContext) -> AskCommand? {
         var rest = c.s
         for pattern in [
-            #"^(?:open|show|show me|go to|go back to|switch to|take me to|display|view|check|bring up|pull up|see|launch|jump to|navigate to|go|let me see|i want to see|what is|what are|how is|how are|how much|tell me|give me)(?: the| my| our)? "#,
+            #"^(?:open|show|show me|go to|go back to|switch to|take me to|display|view|check|bring up|pull up|see|jump to|navigate to|go|let me see|i want to see|what is|what are|how is|how are|how much|tell me|give me)(?: the| my| our)? "#,
         ] {
             rest = AskRegex.replace(pattern, in: rest, with: "")
         }
         rest = AskRegex.replace(#" (?:tab|section|page|panel|view|screen|list|section please)$"#, in: rest, with: "")
         rest = rest.trimmingCharacters(in: .whitespaces)
-        if let hit = sectionWords.first(where: { $0.words.contains(rest) }) { return .open(hit.section) }
+        if let hit = sectionByWords(rest) { return .open(hit) }
         // "how much claude have i used", "how much is left on my plan"
         if c.hasAny(["how much claude", "how much codex", "how much ai", "how much is left", "how much have i used",
                      "my usage", "usage left", "limit left", "limits left"]) {
             return .open(.ai)
         }
         return nil
+    }
+}
+
+extension AskParser {
+    // MARK: Apps (open, quit, switch to)
+
+    /// The section a name stands for ("notes", "my timers"), if any.
+    static func section(named name: String) -> AskSection? {
+        let rest = AskRegex.replace(#" (?:tab|section|page|panel|view|screen|list)$"#, in: AskWindowWords.clean(name.lowercased()), with: "")
+        return sectionByWords(rest)
+    }
+
+    /// "open safari", "launch xcode", "open the notes app", "open apple notes", "quit spotify", "close
+    /// safari", "force quit chrome", "quit all apps", "switch to xcode", "go to slack", "show whatsapp".
+    /// Runs after the sections: "open notes", "open calendar", "switch to timers" stay Hoverbird's own
+    /// (say "app", "Apple Notes" or "launch" for the app). "close", "close it" and "close hoverbird"
+    /// close the island (dismiss, the first rule).
+    static func apps(_ c: AskContext) -> AskCommand? {
+        if c.matches(#"^(?:quit|close|exit)(?: all| every| all of)?(?: the| my)? (?:apps|applications|programs|open apps|running apps|open applications|other apps)$"#)
+            || ["quit everything", "close everything", "quit all", "close all"].contains(c.s) {
+            return .quitAllApps(confirmed: false)
+        }
+        if let g = c.groups(#"^(?:force quit|force close|force kill|kill)(?: the| my)? (.+)$"#), let app = appName(g[1]) {
+            return .quitApp(c.recase(app), force: true, confirmed: false)
+        }
+        if let g = c.groups(#"^(?:quit|close|exit|terminate)(?: the| my)? (.+)$"#), let app = appName(g[1]) {
+            return .quitApp(c.recase(app), force: false, confirmed: false)
+        }
+        if let g = c.groups(#"^(?:open|launch|open up|fire up|start up)(?: the| my| up)? (.+)$"#), let app = appName(g[1]) {
+            return .openApp(c.recase(app))
+        }
+        if let g = c.groups(#"^(?:switch to|go to|go back to|show me|show|bring up|pull up|jump to|focus on|focus|activate|take me to|bring)(?: the| my)? (.+?)(?: to the front| forward| to front| up)?$"#),
+           let app = appName(g[1]) {
+            return .switchApp(c.recase(app))
+        }
+        return nil
+    }
+
+    /// An app's name from the words after "open", "quit"… ("the safari app" → "safari"); nil when it
+    /// can't be one: the front window, a website, a new tab, more than four words.
+    static func appName(_ phrase: String) -> String? {
+        let name = AskWindowWords.clean(phrase)
+        guard !name.isEmpty, name.split(separator: " ").count <= 4, !AskWindowWords.isFrontWindow(name) else { return nil }
+        guard !name.contains("http"), !name.contains("www"), !name.contains(".com"), !name.hasPrefix("new ") else { return nil }
+        let notApps: Set<String> = ["it", "this", "that", "them", "everything", "all", "window", "windows", "tab", "tabs",
+                                    "new tab", "new window", "door", "the door", "lid", "the lid", "app", "apps", "one", "1"]
+        // "the last notification", "unread messages": Hoverbird's notifications ("open messages" is the app).
+        let notificationWords: Set<String> = ["notification", "notifications", "message", "messages", "alert", "alerts",
+                                              "unread", "email", "emails", "texts", "otp", "otps"]
+        let words = name.split(separator: " ").map(String.init)
+        if words.count > 1, words.contains(where: notificationWords.contains) { return nil }
+        // "the next one", "the previous song": a step, not an app.
+        if AskRegex.groups(#"^(?:next|previous|prev|last|other|first)(?: 1| one| song| track| video| app| window| space| desktop| tab)?$"#, in: name) != nil { return nil }
+        return notApps.contains(name) ? nil : name
     }
 }
 
@@ -731,6 +872,9 @@ enum AskWords {
         ("e mails", "emails"), ("notification center", "notifications"), ("i message", "imessage"),
         ("fullscreen", "full screen"), ("chat gpt", "chatgpt"),
         ("coffee mode", "coffee"), ("caffeine mode", "caffeine"), ("awake mode", "awake"),
+        ("what is app", "whatsapp"), ("x code", "xcode"), ("ex code", "xcode"), ("you tube", "youtube"),
+        ("spot if i", "spotify"), ("spotify's", "spotify"), ("face time", "facetime"), ("eye term", "iterm"),
+        ("i term", "iterm"), ("text edit", "textedit"), ("self e", "selfie"), ("selfy", "selfie"), ("web cam", "webcam"),
     ]
 
     private static let durationWords: [(String, String)] = [

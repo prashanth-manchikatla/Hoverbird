@@ -80,6 +80,8 @@ struct AskOutcome: Equatable {
         case confirm
         /// Not understood: what was heard, and suggestions.
         case unknown
+        /// The camera: the mirror with a countdown, the time left, then the photo or video (AskCameraView).
+        case camera
     }
 
     var style: Style
@@ -102,6 +104,12 @@ struct AskOutcome: Equatable {
     var closeAfter: Double? = nil
     /// The island closes now and stays out of the way (a screenshot or recording starts).
     var getsOutOfTheWay = false
+    /// Hoverbird couldn't do it (it doesn't know how yet): logged on this Mac, with Report (AskReport).
+    var cantDo: AskCantDo? = nil
+    /// The log entry, once AskHoverbird kept it: Report sends this one.
+    var report: UUID? = nil
+    /// Report shows: it's in the can't-do log and this build can send reports.
+    @MainActor var reportable: Bool { report != nil && AskReport.shared.canReport }
 
     static func done(_ symbol: String, _ title: String, _ detail: String? = nil, closeAfter: Double = 1.5) -> AskOutcome {
         AskOutcome(style: .done, symbol: symbol, title: title, detail: detail, closeAfter: closeAfter)
@@ -146,6 +154,8 @@ extension AskCommand {
             return true
         // Set up Apple's cloud model hands the shortcut to Shortcuts, which comes to the front.
         case .open, .openSettings, .cloudModel(.setUp): return true
+        // Another app comes to the front, or the camera takes over the island.
+        case .openApp, .switchApp, .fullScreen, .camera, .mirror(true): return true
         default: return false
         }
     }
@@ -273,22 +283,7 @@ enum AskRunner {
             return .done("arrow.uturn.backward", "Window put back", closeAfter: 1.0)
 
         case .split(let apps, let split):
-            guard AXIsProcessTrusted() else { return needsAccessibility() }
-            let all = WindowTiler.shared.windows()
-            var chosen: [WindowInfo] = []
-            if apps.isEmpty {
-                chosen = Array(all.prefix(2))
-                guard chosen.count == 2 else { return .problem("Only one window is open here", "Open a second window to split the screen.") }
-            } else {
-                var missing: [String] = []
-                for app in apps {
-                    if let window = AskApps.window(for: app, in: all, excluding: chosen.map(\.id)) { chosen.append(window) } else { missing.append(app) }
-                }
-                guard missing.isEmpty else { return notOpen(missing) }
-            }
-            let layout = AskRunner.layout(for: chosen.count, split: split)
-            WindowTiler.shared.arrange(layout, windows: chosen)
-            return .done("uiwindow.split.2x1", chosen.map(\.appName).joined(separator: " · "), layout.name, closeAfter: 1.2)
+            return await self.split(apps, split)
 
         case .arrangeAll:
             guard AXIsProcessTrusted() else { return needsAccessibility() }
@@ -323,6 +318,30 @@ enum AskRunner {
 
         case .runShortcut(let name):
             return await runShortcut(named: name)
+
+        case .openApp(let name):
+            return await openApp(name)
+
+        case .quitApp(let name, let force, let confirmed):
+            return await quitApp(name, force: force, confirmed: confirmed)
+
+        case .quitAllApps(let confirmed):
+            return quitAllApps(confirmed: confirmed)
+
+        case .switchApp(let name):
+            return await switchApp(name)
+
+        case .fullScreen(let step):
+            return await fullScreen(step)
+
+        case .camera(let shot):
+            return camera(shot)
+
+        case .mirror(let on):
+            return mirror(on)
+
+        case .report:
+            return await reportLatest()
 
         case .cloudModel(let request):
             return await cloudModel(request)
@@ -359,7 +378,7 @@ enum AskRunner {
             outcome.lines = results.filter { $0.outcome.style != .confirm }.map { line($0.outcome) }
             return outcome
         }
-        if let takeover = results.last(where: { $0.outcome.getsOutOfTheWay || $0.outcome.opens != nil }) {
+        if let takeover = results.last(where: { $0.outcome.getsOutOfTheWay || $0.outcome.opens != nil || $0.outcome.style == .camera }) {
             return takeover.outcome
         }
         if let index = results.lastIndex(where: { $0.outcome.style == .answer }) {
@@ -489,13 +508,13 @@ enum AskRunner {
         }
     }
 
-    private static func notOpen(_ apps: [String]) -> AskOutcome {
+    static func notOpen(_ apps: [String]) -> AskOutcome {
         let names = apps.map(AskFormat.appTitle)
         let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names.last!
         return .problem("\(list) \(names.count == 1 ? "isn't" : "aren't") open on this desktop", "Open \(names.count == 1 ? "it" : "them"), then ask again.")
     }
 
-    private static func needsAccessibility() -> AskOutcome {
+    static func needsAccessibility() -> AskOutcome {
         var outcome = AskOutcome.problem("Hoverbird needs Accessibility to move windows", "Allow it in System Settings › Privacy & Security › Accessibility.")
         outcome.buttons = [AskButton(title: "Permissions", symbol: "lock.shield", action: .openSettings("Permissions"))]
         outcome.closeAfter = nil

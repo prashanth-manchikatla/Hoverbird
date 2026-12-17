@@ -76,6 +76,8 @@ jobs:
       - name: Build
         env:
           HB_VERSION: ${{ steps.version.outputs.version }}
+          # Ask Hoverbird's Report relay (an Apps Script web app URL), kept out of the repo. Unset: no Report.
+          HB_REPORT_ENDPOINT: ${{ secrets.HB_REPORT_ENDPOINT }}
         run: ./Scripts/build.sh
 
       - name: Keep the app for the Sign job

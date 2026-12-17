@@ -377,6 +377,12 @@ struct ContentView: View {
             coordinator.currentView = tab
             doOpen(choosingTab: false)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .islandCameraMirror)) { note in
+            // Hoverbird: Ask's "turn on the camera mirror" (on, off, or nil = switch it).
+            guard !Defaults[.showOnAllDisplays] || vm.screenUUID == NSScreen.underPointer?.displayUUID else { return }
+            let wanted = (note.object as? NSNumber)?.boolValue ?? !vm.isCameraExpanded
+            if wanted != vm.isCameraExpanded { vm.toggleCameraPreview() }
+        }
         .onChange(of: coordinator.currentView) { _, view in
             // Hoverbird: a section you open yourself is "what you did last" (IslandContextRouter).
             if vm.notchState == .open { IslandContextRouter.shared.visited(view) }

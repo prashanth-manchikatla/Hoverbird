@@ -24,6 +24,8 @@
 	<string>__BUILD__</string>
 	<key>HBReleaseVersion</key>
 	<string>__RELEASE__</string>
+	<key>HBReportEndpoint</key>
+	<string>__REPORT_ENDPOINT__</string>
 	<key>HBSigningDir</key>
 	<string>__SIGNING_DIR__</string>
 	<key>HBSourceCommit</key>

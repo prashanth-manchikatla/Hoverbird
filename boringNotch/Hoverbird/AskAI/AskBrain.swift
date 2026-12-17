@@ -25,6 +25,8 @@ enum AskBrainKind: String, CaseIterable, Sendable {
     case act = "do"
     case chat
     case lookup
+    /// Something Hoverbird can't do yet: the island says so, and offers Report.
+    case cannot
 }
 
 /// The model's answer so far (it streams).
@@ -75,8 +77,10 @@ enum AskBrain {
     "commands" empty.
     - "lookup": questions that need facts you may not know well or that change over time: people, places, \
     history, science, products, prices, sport, news, rare words. Leave "commands" and "answer" empty.
-    If the user wants Hoverbird to do something that isn't in the list, choose "chat" and say briefly that Hoverbird \
-    can't do that yet. Never write a command that isn't in the list.
+    - "cannot": the user wants Hoverbird (or the Mac) to do something that isn't in the list, such as sending a \
+    message, editing a file or changing something Hoverbird can't change. Put one short sentence in "answer" saying \
+    what Hoverbird can't do yet. Leave "commands" empty.
+    Never write a command that isn't in the list.
     Answer the new request itself. The earlier conversation is only there so follow-ups like "and tomorrow?" make \
     sense: never repeat an earlier answer.
     Speech can be misheard: "eye usage" means AI usage, "versus code" means VS Code.
@@ -266,6 +270,23 @@ enum AskBrain {
         text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// A chat answer that says Hoverbird can't do what was asked ("Hoverbird can't send emails yet").
+    /// Only answers about Hoverbird or "I" count, so "you can't divide by zero" isn't one.
+    nonisolated static func saysCannot(_ answer: String) -> Bool {
+        var text = " " + plain(answer.replacingOccurrences(of: "\u{2019}", with: "'")) + " "
+        // "I can't wait", "I can't believe": not about doing something.
+        for phrase in [" can t wait ", " can t believe ", " cannot wait ", " cannot believe "] {
+            text = text.replacingOccurrences(of: phrase, with: " ")
+        }
+        let cannot = ["can t", "cannot", "can not", "m not able to", "am not able to", "is not able to", "isn t able to",
+                      "m unable to", "am unable to", "is unable to", "don t have a way to", "doesn t have a way to",
+                      "doesn t support", "don t support", "does not support", "do not support"]
+        for subject in ["hoverbird", "i"] where cannot.contains(where: { text.contains(" \(subject) \($0) ") }) {
+            return true
+        }
+        return text.contains(" not something hoverbird can do ") || text.contains(" can t do that yet ")
+    }
+
     nonisolated static func clip(_ text: String, _ limit: Int) -> String {
         text.count <= limit ? text : String(text.prefix(limit)) + "…"
     }
@@ -300,11 +321,11 @@ final class AskBrainEngine {
         let kind = DynamicGenerationSchema(name: "Kind", description: "What the request is",
                                            anyOf: AskBrainKind.allCases.map(\.rawValue))
         let properties = [
-            DynamicGenerationSchema.Property(name: "kind", description: "do, chat or lookup", schema: kind),
+            DynamicGenerationSchema.Property(name: "kind", description: "do, chat, lookup or cannot", schema: kind),
             DynamicGenerationSchema.Property(name: "commands", description: "For do: Hoverbird command lines from the list, filled in",
                                              schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(type: String.self),
                                                                              maximumElements: 4)),
-            DynamicGenerationSchema.Property(name: "answer", description: "For chat: the short answer; otherwise empty",
+            DynamicGenerationSchema.Property(name: "answer", description: "For chat: the short answer; for cannot: what Hoverbird can't do yet; otherwise empty",
                                              schema: DynamicGenerationSchema(type: String.self)),
         ]
         return try? GenerationSchema(root: DynamicGenerationSchema(name: "Reply", properties: properties), dependencies: [])
