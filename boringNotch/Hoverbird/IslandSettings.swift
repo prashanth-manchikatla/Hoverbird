@@ -145,11 +145,15 @@ extension Defaults.Keys {
     static let awakeShowStopwatch = Key<Bool>("awakeShowStopwatch", default: true)
     static let awakeLidClosedDefault = Key<Bool>("awakeLidClosedDefault", default: false)
     static let awakeLowBatteryCutoff = Key<Int>("awakeLowBatteryCutoff", default: 15)
+    /// "On by default": Awake turns on (until you turn it off) every time Hoverbird starts,
+    /// including the first start after installing a new version.
+    static let awakeOnByDefault = Key<Bool>("awakeOnByDefault", default: false)
     /// Set while Hoverbird has disabled lid-close sleep, so it can be restored after a crash.
     static let awakeLidSleepDisabledByUs = Key<Bool>("awakeLidSleepDisabledByUs", default: false)
 
     // MARK: Clipboard
     static let clipboardEnabled = Key<Bool>("clipboardEnabled", default: true)
+    /// Old single limit for all kinds; replaced by the per-kind limits in ClipboardLimits.swift.
     static let clipboardHistoryLimit = Key<Int>("clipboardHistoryLimit", default: 60)
     static let clipboardIgnoreConcealed = Key<Bool>("clipboardIgnoreConcealed", default: true)
     static let clipboardDoubleCopyOpens = Key<Bool>("clipboardDoubleCopyOpens", default: true)

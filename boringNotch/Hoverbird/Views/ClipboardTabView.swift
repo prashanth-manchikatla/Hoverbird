@@ -9,6 +9,11 @@ import SwiftUI
 struct ClipboardTabView: View {
     @ObservedObject private var clipboard = ClipboardManager.shared
     @Default(.clipboardEnabled) private var enabled
+    // Read so the warning line updates when a limit changes in Settings.
+    @Default(.clipboardLimitText) private var limitText
+    @Default(.clipboardLimitLinks) private var limitLinks
+    @Default(.clipboardLimitImages) private var limitImages
+    @Default(.clipboardLimitFiles) private var limitFiles
     @State private var filter: Filter = .all
 
     enum Filter: String, CaseIterable {
@@ -23,6 +28,34 @@ struct ClipboardTabView: View {
             case .pinned: return "pin.fill"
             }
         }
+
+        /// The kinds whose limits this filter shows (Pinned: none — pinned items have no limit).
+        var buckets: Set<ClipBucket> {
+            switch self {
+            case .all: return Set(ClipBucket.allCases)
+            case .text: return [.text]
+            case .links: return [.links]
+            case .images: return [.images]
+            case .files: return [.files]
+            case .pinned: return []
+            }
+        }
+    }
+
+    /// The note for the very bottom of the section (nil while no shown kind is nearly full).
+    private var limitWarning: (text: String, level: ClipLimitStatus.Level)? {
+        guard enabled else { return nil }
+        _ = (limitText, limitLinks, limitImages, limitFiles)
+        return ClipLimits.warning(clipboard.limitStatuses, showing: filter.buckets)
+    }
+
+    /// "42" for All; "42/50" when one kind is shown, so its limit is in sight.
+    private var countText: String {
+        guard filter.buckets.count == 1, let bucket = filter.buckets.first,
+              let status = clipboard.limitStatuses.first(where: { $0.bucket == bucket }) else {
+            return "\(clipboard.items.count)"
+        }
+        return "\(status.count)/\(status.limit)"
     }
 
     private var filtered: [ClipItem] {
@@ -38,6 +71,25 @@ struct ClipboardTabView: View {
     }
 
     var body: some View {
+        history
+    }
+
+    /// The history, and at its very bottom the limits note (yellow nearly full, orange full).
+    private var history: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sections
+            if let warning = limitWarning {
+                // Centred in the gap between the cards and the island's bottom edge.
+                ClipLimitWarningLine(text: warning.text, level: warning.level)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: limitWarning?.text)
+        .padding(.horizontal, 4)
+        .padding(.top, 2)
+    }
+
+    private var sections: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(Filter.allCases, id: \.self) { option in
@@ -56,7 +108,7 @@ struct ClipboardTabView: View {
                 }
                 Spacer()
                 if !clipboard.items.isEmpty {
-                    Text("\(clipboard.items.count)")
+                    Text(countText)
                         .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(.gray)
                     Button {
@@ -87,8 +139,6 @@ struct ClipboardTabView: View {
                 .frame(height: 112)
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 2)
     }
 }
 
