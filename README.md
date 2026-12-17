@@ -219,7 +219,7 @@ Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃�
 
 <p align="center"><sub>Video in the YouTube demo: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notifications and clipboard show demo content; the Cinema pictures use a test film made for them.</sub></p>
 
-**And more:** ☕️ Awake (keep the Mac up, even with the lid closed — or on every time Hoverbird starts) · 📅 meeting alerts with a Join button, a calendar and weather · 🔊 volume and brightness in the notch · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
+**And more:** 💬 Ask Hoverbird (hold Right Option and say what you want, or type it at the bottom of Home) · ☕️ Awake (keep the Mac up, even with the lid closed — or on every time Hoverbird starts) · 📅 meeting alerts with a Join button, a calendar and weather · 🔊 volume and brightness in the notch · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
 
 <p align="center">
   <img src="docs/assets/screenshots/ai-window.png" alt="The AI Usage window: limits, charts and every session by name" width="88%">
@@ -243,6 +243,7 @@ Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃�
 | **Clipboard** | History of text, links, colours, images and files; a limit for each kind that works like a ring (the newest copy replaces the oldest), with a small yellow/orange note as it fills; pinning; tracking stripped from copied links; paste as plain text. |
 | **Notifications** | Mirrors notification banners (including your iPhone's), with read, copy OTP, open, mark read and clear; keeps Slack and other chat apps you pick running hidden so their messages arrive; **✨ Ask AI** summarizes, ranks, reads one by one, explains, marks or clears them by voice or typing. |
 | **AI & Voice** | Apple's on-device model and speech recognition (macOS 26 with Apple Intelligence; free, offline, nothing leaves the Mac). Smart Actions on copied text, images and screen areas: summarize, explain, translate, rewrite, to-dos & dates, or your own instruction, by voice or typing. Listens with the Mac's own microphone, so Bluetooth earbuds stay out of call mode. |
+| **Ask Hoverbird** | Hold Right Option and say what you want, or type it in the Ask field at the bottom of Home, right in the island: open any section or settings page, start timers, keep notes and to-dos, turn Awake on, take screenshots and recordings, arrange windows, control the mic and music, hear what you missed, your latest email or messages, or how your Mac is doing — several at once. Anything else is answered on the Mac by Apple's on-device model; questions of fact can go to Apple Intelligence's cloud model (Private Cloud Compute) once you add its shortcut with one click. |
 | **Meetings** | An alert before a meeting and when it starts, with one-click Join (Zoom, Meet, Teams, Webex, FaceTime); mute the microphone for every app at once (⌃⌥M), a "Muted" indicator during calls, camera-in-use alerts. |
 | **Windows** | Snap layouts (halves, thirds, quarters…), split the screen between the windows you pick (2–6, in your order), quit apps. |
 | **Devices** | AirPods and Bluetooth batteries, charging, connectivity, battery alerts at your levels, downloads and drives. |
@@ -344,7 +345,7 @@ System Settings — Hoverbird says so in the island with **Fix**, instead of the
 
 | Permission | Used for |
 |---|---|
-| Accessibility | Notification mirroring, iPhone Live Activities, the Netflix poster, media fallbacks, window snapping, the volume and brightness keys, ⌘C ⌘C, paste |
+| Accessibility | Notification mirroring, iPhone Live Activities, the Netflix poster, media fallbacks, window snapping, the volume and brightness keys, ⌘C ⌘C, paste, Ask Hoverbird's Right Option key |
 | Screen & System Audio Recording | Screenshots, screen recording, the live video in the artwork, Copy Text |
 | Camera / Microphone | The mirror, photos and videos, sound in screen recordings; the mic is on only while recording, or while you talk to Hoverbird (no Speech Recognition permission needed) |
 | Calendars & Reminders | Upcoming meetings, meeting alerts and the Join button, reminders next to the calendar |
@@ -370,6 +371,8 @@ and **[docs/security.md](docs/security.md)** for how Hoverbird keeps those permi
 | ⇧⌘2 | Copy text from the screen |
 | ⌃⌥S | Ask about Screen: pick an area, then summarize, explain, translate… |
 | Hold ⌃⌥T | Say what to do with what you copied last |
+| Hold Right Option | Ask Hoverbird: say what you want and let go (press it twice to keep listening) |
+| Tap Right Option | Type in the Ask field at the bottom of Home |
 | ⌃⌥M | Mute / unmute the microphone in every app |
 | ⌃⌥V | Paste as plain text |
 | ⌃⌥A | Turn Awake on or off |
@@ -378,7 +381,8 @@ and **[docs/security.md](docs/security.md)** for how Hoverbird keeps those permi
 
 You can change every shortcut except the window-snapping ones in Settings, and give a key to more there:
 screenshot a selection or the full screen, record a selection, start or stop a full-screen recording,
-and pick a colour from the screen.
+and pick a colour from the screen. Right Option can't be changed, but each of its two uses has a switch in
+*Settings › AI & Voice*.
 
 - **In the Theater:** **A** switches the picture mode (Fit → Fill → Smart → Stretch) · **Esc** drops to the
   mini player (twice closes the Theater) · **⌘W** closes · **⌘[** / **⌘]** go back / forward · **⌘R** reloads.

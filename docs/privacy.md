@@ -17,6 +17,7 @@ and each one is either essential to what you asked for or switched off until you
 | Smart Actions | Only the text you pick: a clipboard item, the text in a clipboard image, or the text in a screen area you select (read with Apple's on-device Vision) | Sent only to Apple's on-device model and translator on this Mac, never to a server. The result stays in memory until you copy it, paste it or save it to Notes, and is dropped when you close it |
 | AI in Notifications | The notifications Hoverbird already mirrors (above), only when you ask the ✨ to summarize, explain or answer a question about them | Sent only to Apple's on-device model on this Mac, never to a server. The answer stays in memory and is dropped when you close it. Showing, ranking, marking and deleting don't use the model |
 | Talking to Hoverbird | Your voice, only while you hold the talk shortcut or press **Say** / **Try voice** | Turned into text on this Mac by Apple's on-device recognizer. Audio is never written anywhere; the words stay in memory. macOS shows its orange microphone dot while Hoverbird listens |
+| Ask Hoverbird | What you type or say to it (your voice as in *Talking to Hoverbird*). To answer: the notifications Hoverbird already mirrors; this Mac's CPU, memory and temperature, and the busiest apps, only when you ask; your open windows, only when you ask to arrange them; which of Hoverbird's switches and shortcuts are on; and, for Apple's on-device model, a short “right now” note: the time, what's playing, your timers, Coffee, the battery, the weather Hoverbird already shows, your next event's title and time, the number of unread notifications and the app in front | Understood on this Mac: Hoverbird's own rules first, then Apple's on-device model, which also writes chat answers. Only questions of fact, and only once you've set up Apple's cloud model, go to Apple (see below). Nothing is written down; the last three questions and answers stay in memory for five minutes, so follow-ups make sense |
 | Copy OTP | A one-time code in a notification | The clipboard of this Mac only (not Universal Clipboard), marked concealed so clipboard histories skip it, and cleared after 90 seconds |
 | Focus | — | Daily focus minutes in preferences |
 | Cinema · what's playing | Netflix's player controls (title, seek bar) through Accessibility, only while Netflix plays; for other streaming services in a browser or web app, the address of the page that's playing (through Accessibility, once per title) | In memory |
@@ -24,6 +25,22 @@ and each one is either essential to what you asked for or switched off until you
 | Cinema · Reuse sign-in *(opt-in)* | When you turn on “Reuse my browser sign-in” and grant Full Disk Access: the cookies and local storage of the streaming service's own sites (for Prime Video, also your Amazon sign-in), read from Safari's own data folder — never changed, never any Keychain, and nothing from any other site | In memory, while the Theater is open — never written to the Theater's website data |
 | Camera & screen capture | Only while you use them | Your capture folder |
 | Diagnostics *(when you export them)* | Menu-bar extras and Notification Center's structure, through Accessibility | `Application Support/Hoverbird/diagnostics.txt` (owner-only), with your name, this Mac's name, your Wi-Fi network and devices, e-mail addresses, phone numbers and long numbers masked, and no notification text |
+
+**Ask Hoverbird and Apple's cloud model:** if you set it up (“set up Apple's cloud model”, or *Settings › AI &
+Voice › Apple's cloud model*), a
+question the on-device model sees as a question of fact (“who wrote Hamlet?”) goes to Apple Intelligence's larger
+model on Apple's Private Cloud Compute, through the “Hoverbird Ask” shortcut Hoverbird made and you added. Sent:
+the question, earlier questions and answers of that same kind from the last five minutes, and today's date. Never
+sent: the “right now” note, notifications, email, messages, music, your calendar, answers that came from this Mac,
+or anything else on it. Apple's Private Cloud Compute processes the request and doesn't keep it (Apple's own
+promise for Apple Intelligence). On the way, the question and the answer are in two small files that only you can
+read, deleted as soon as the answer is back. Hoverbird's own actions and chat never leave your Mac. Switch it off
+with *Send questions of fact to Apple's cloud model*, or delete the shortcut in Shortcuts.
+
+**Ask Hoverbird's key:** to notice Right Option, Hoverbird watches only the modifier keys (⇧ ⌃ ⌥ ⌘) going down
+and up, never which other keys you press. While you hold Right Option it reads only the system's running count of
+key presses and clicks, to tell ⌥-letter typing from a tap, and while an answer is in the island it looks at key
+presses for Esc alone. Nothing about your typing is kept.
 
 **Privacy mode** for screen sharing: the eye button in the island's AI tab, or *Settings › AI Usage › Hide
 prompts, commands and project names* (also hides file and session names; the numbers stay).
@@ -69,7 +86,7 @@ API keys you add in Settings are stored in the macOS Keychain and sent only to t
 
 | Permission | Why |
 |---|---|
-| Accessibility | Notification mirroring, media control fallbacks, window snapping, paste |
+| Accessibility | Notification mirroring, media control fallbacks, window snapping, paste, Ask Hoverbird's Right Option key |
 | Screen & System Audio Recording | Screenshots, recording, the live video in the artwork, Copy Text |
 | Camera / Microphone | The mirror, photos and videos; the microphone only while recording, or while you talk to Hoverbird |
 | Calendars & Reminders | Upcoming meetings, reminders next to the calendar |
