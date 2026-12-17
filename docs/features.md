@@ -140,6 +140,57 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
 
 <p align="center"><img src="assets/screenshots/settings-cinema.png" alt="Settings › Cinema: full-screen video, the Theater (open a service, reuse your browser sign-in, sign out of all) and the picture modes with Zoom" width="62%"></p>
 
+## AI & Voice
+
+Hoverbird can think and listen, on your Mac. It uses the AI built into macOS (Apple's on-device model, macOS 26
+with Apple Intelligence on) and Apple's on-device speech recognition: free, offline, and nothing leaves the Mac.
+Everything is in *Settings › AI & Voice*: whether the model is ready, *Use AI in Hoverbird*, *Talk to Hoverbird*,
+the speech language (English first), the microphone and **Try voice**. Hoverbird listens with the Mac's own
+microphone unless you pick the system's: Bluetooth earbuds then stay out of call mode, so your music keeps playing
+clearly and listening starts at once.
+
+### Smart Actions
+
+Do something useful with text you copied or picked on screen, right in the island:
+
+- **Summarize** (long texts too, a part at a time) and **Explain** (also error messages and code).
+- **Translate** with Apple's on-device translator: Hindi, French, Spanish, Japanese, Chinese and more. A language
+  downloads once in *System Settings › General › Language & Region › Translation Languages*; Hoverbird takes you there.
+- **Rewrite:** fix the writing, shorter, formal or friendly.
+- **To-dos & dates:** the tasks, dates and names in the text; one click adds the to-dos to Notes.
+- **Say** or **Type** what you want instead: “turn this into a polite email to my manager”, “translate it to Hindi”,
+  “what's the main risk here?”.
+- Results stream in; **Copy**, **Paste** into the app you were in, **Read aloud**, or **Save to Notes**.
+
+Ways in: the ✨ at the top of a Clipboard card (text, links, and images: their text is read first), **Capture › Ask about
+Screen** (⌃⌥S: drag over anything), or **hold ⌃⌥T** and say what to do with what you copied last.
+
+The model is small: it's good at short jobs (summaries, rewrites, questions about a text) rather than long reasoning,
+and it reads up to about 1,600 words at a time.
+
+### AI in Notifications
+
+The ✨ **Ask AI** button at the top of the Notifications tab (always there, even when the list is empty) asks *What do you want to do?* Tap a choice, or **Say** or **Type**
+anything about your notifications, and it happens at once:
+
+- **Summarize** all of them, the unread or important ones, one message, or everything from someone (“what did Alex
+  say?”, “summarize WhatsApp”): one short line per person or app, the urgent ones first.
+- **Important first:** every notification ranked, with why (code, call, money, meeting, security, *for you*,
+  message, email, delivery, offer).
+- **Read one by one** (all, the unread or the important ones), or just the first, last, middle or second one, with
+  Next and Previous. **Read aloud** if you like. Reading never marks anything read.
+- **Explain** a message: who it's from, what it's about and whether you need to do anything.
+- **Mark** read or unread: everything (“mark all as read”), one, a kind (“the offers”), or everything from certain
+  people (“mark messages from Alex and Sam as read”). **Undo** puts each back as it was.
+- **Show** the read or unread ones, the OTPs, missed calls, offers; **count** them (“how many unread do I have?”).
+- **Delete** one (“delete this one”, “delete the last one”) at once, or several after you confirm (“clear all”,
+  “delete everything from Shop”).
+- **Open** one, or ask anything else (“is anyone waiting for a reply from me?”).
+
+Choosing, showing, marking and deleting work instantly, by rules; summaries, explanations and answers use Apple's
+on-device model. The ✨ on an open notification asks about that one (“explain this”, “delete it”). Turn it off in
+*Settings › AI & Voice › Notifications*.
+
 ## AI Usage
 
 A live view of how much AI you use, read from the logs your tools already keep on your Mac.
@@ -215,6 +266,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - **Copy Text** (⇧⌘2): drag over anything on screen — a video, an image, an error dialog — and its text is
   copied, using Apple's on-device Vision.
 - **Scan QR:** QR codes and barcodes. **Pick Color:** the system loupe, copied as hex.
+- **Ask about Screen** (⌃⌥S): drag over anything, then summarize, explain, translate or rewrite its text
+  ([Smart Actions](#smart-actions)).
 - Results go to the clipboard, the Shelf, or both.
 
 ## Clipboard
@@ -224,6 +277,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - **Clean links:** tracking parameters (`utm_*`, `fbclid`, `gclid`, YouTube / Spotify `si`, X `s`/`t`…)
   are removed when you copy a link.
 - **Paste as plain text** (⌃⌥V) in any app, restoring your rich clipboard afterwards.
+- **Smart Actions** (✨ on a card): summarize, explain, translate or rewrite it, or pull out its to-dos
+  ([Smart Actions](#smart-actions)).
 
 ## Notifications & iPhone
 
@@ -231,6 +286,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
   Notifications tab that stays in sync with Notification Center.
 - Read a notification in full, open it, mark it read, copy it or its one-time code, open its link, clear
   it or mute its app.
+- **Ask AI** (✨): summarize, prioritize, read one by one, explain, mark or clear by voice or typing
+  ([AI in Notifications](#ai-in-notifications)).
 - Order, delivery and ride updates become a persistent activity with the stage and a live ETA.
 - iPhone Live Activities that macOS shows in the menu bar are mirrored too.
 - iPhone-only Shortcuts can run on the iPhone through iPhone Mirroring.

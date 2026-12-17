@@ -151,6 +151,7 @@ enum HoverbirdBootstrap {
         KeyboardShortcuts.onKeyDown(for: .toggleMicMute) { MicCameraMonitor.shared.toggleMute() }
         KeyboardShortcuts.onKeyDown(for: .pastePlainText) { PlainTextPaste.paste() }
         KeyboardShortcuts.onKeyDown(for: .copyTextFromScreen) { ScreenTools.copyText() }
+        SmartActions.registerShortcuts()
         KeyboardShortcuts.onKeyDown(for: .pickColorFromScreen) { ScreenTools.pickColor() }
         KeyboardShortcuts.onKeyDown(for: .recordSelection) {
             if CaptureManager.shared.isRecording {

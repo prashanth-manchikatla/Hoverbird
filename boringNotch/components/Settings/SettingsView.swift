@@ -50,6 +50,9 @@ struct SettingsView: View {
                 NavigationLink(value: "Awake") {
                     Label("Awake", systemImage: "cup.and.saucer.fill")
                 }
+                NavigationLink(value: "Assistant") {
+                    Label("AI & Voice", systemImage: "sparkles")
+                }
                 NavigationLink(value: "AI") {
                     Label("AI Usage", systemImage: "sparkle")
                 }
@@ -115,6 +118,8 @@ struct SettingsView: View {
                     LiveActivitySettings()
                 case "Awake":
                     AwakeSettings()
+                case "Assistant":
+                    AssistantSettingsView()
                 case "AI":
                     AISettingsView()
                 case "Meeting":

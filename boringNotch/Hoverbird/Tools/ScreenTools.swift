@@ -20,8 +20,10 @@ enum ScreenTools {
 
     static func copyText() { run(.text) }
     static func scanCode() { run(.code) }
+    /// Smart Actions on a screen area: drag over anything, then summarize / explain / translate… its text.
+    static func askAboutScreen() { run(.ask) }
 
-    private enum Goal { case text, code }
+    private enum Goal { case text, code, ask }
 
     private static func run(_ goal: Goal) {
         guard !busy else { return }
@@ -37,12 +39,17 @@ enum ScreenTools {
             guard status == 0, let image = NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 return // cancelled with Esc, or Screen Recording isn't allowed
             }
-            let result = await Task.detached(priority: .userInitiated) { recognize(image, text: goal == .text) }.value
+            let result = await Task.detached(priority: .userInitiated) { recognize(image, text: goal != .code) }.value
             deliver(result, goal: goal)
         }
     }
 
     private struct Result: Sendable { var text: String; var codes: [String] }
+
+    /// The text in an image (Vision OCR, on-device), in reading order.
+    nonisolated static func readText(in image: CGImage) -> String {
+        recognize(image, text: true).text
+    }
 
     nonisolated private static func recognize(_ image: CGImage, text wantText: Bool) -> Result {
         var result = Result(text: "", codes: [])
@@ -75,6 +82,13 @@ enum ScreenTools {
     private static func deliver(_ result: Result, goal: Goal) {
         let hub = IslandActivityHub.shared
         switch goal {
+        case .ask:
+            let found = result.text.isEmpty ? result.codes.joined(separator: "\n") : result.text
+            if found.isEmpty {
+                hub.showPill(.info(symbol: "text.viewfinder", text: "No text found there", tint: .orange), duration: 2.2)
+            } else {
+                SmartActions.shared.begin(text: found, origin: .screen, openIsland: true)
+            }
         case .text:
             if !result.text.isEmpty {
                 copy(result.text)

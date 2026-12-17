@@ -263,6 +263,13 @@ final class ClipboardManager: ObservableObject {
         }
     }
 
+    /// The full-size image of an image item (Smart Actions reads its text).
+    func fullImage(for item: ClipItem) -> CGImage? {
+        guard item.kind == .image, let file = item.imageFile,
+              let source = CGImageSourceCreateWithURL(imageDir.appendingPathComponent(file) as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
     func thumbnail(for item: ClipItem, maxPixel: CGFloat = 260) -> NSImage? {
         guard item.kind == .image, let file = item.imageFile else { return nil }
         if let cached = thumbnailCache.object(forKey: file as NSString) { return cached }

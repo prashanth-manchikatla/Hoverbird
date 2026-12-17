@@ -12,6 +12,8 @@ struct CaptureTabView: View {
     @Default(.recordSystemAudio) private var systemAudio
     @Default(.recordMicrophone) private var microphone
     @Default(.recordShowClicks) private var showClicks
+    @Default(.assistantEnabled) private var aiEnabled
+    @Default(.smartActionsEnabled) private var smartEnabled
 
     var body: some View {
         VStack(spacing: 10) {
@@ -45,6 +47,12 @@ struct CaptureTabView: View {
                     }
                     ToolButton(title: "Pick Color", symbol: "eyedropper.halffull", help: "Pick any colour on screen — copied as hex") {
                         ScreenTools.pickColor()
+                    }
+                    if aiEnabled && smartEnabled && SmartActions.isAvailable {
+                        ToolButton(title: "Ask about Screen", symbol: "sparkles",
+                                   help: "Drag over anything on screen, then summarize, explain, translate or rewrite its text (⌃⌥S)") {
+                            ScreenTools.askAboutScreen()
+                        }
                     }
                     Spacer(minLength: 0)
                 }

@@ -60,9 +60,11 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Hoverbird shows the weather for where you are in the Calendar section.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Hoverbird uses the microphone only while you record — a screen recording with sound, or a camera video.</string>
+	<string>Hoverbird uses the microphone only while you record (a screen recording with sound, or a camera video) or while you talk to it. Speech is turned into text on this Mac; audio is never kept.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Hoverbird turns what you say into text on this Mac when you talk to it (Smart Actions, Rubber Bird). Audio is never recorded or kept.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Hoverbird shows your reminders next to your calendar.</string>
 	<key>NSRemindersUsageDescription</key>

@@ -27,6 +27,9 @@ extension KeyboardShortcuts.Name {
     static let pickColorFromScreen = Self("pickColorFromScreen")
     static let toggleMicMute = Self("toggleMicMute", default: .init(.m, modifiers: [.control, .option]))
     static let pastePlainText = Self("pastePlainText", default: .init(.v, modifiers: [.control, .option]))
+    // Smart Actions (AI): a screen area, and hold-to-talk about what you copied.
+    static let smartActionsScreen = Self("smartActionsScreen", default: .init(.s, modifiers: [.control, .option]))
+    static let smartActionsTalk = Self("smartActionsTalk", default: .init(.t, modifiers: [.control, .option]))
     // Window snapping (front window)
     static let snapLeft = Self("snapLeft", default: .init(.leftArrow, modifiers: [.control, .option]))
     static let snapRight = Self("snapRight", default: .init(.rightArrow, modifiers: [.control, .option]))

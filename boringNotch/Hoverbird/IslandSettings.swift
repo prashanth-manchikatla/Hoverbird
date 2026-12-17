@@ -238,6 +238,21 @@ extension Notification.Name {
     static let islandOpenTab = Notification.Name("Hoverbird.openTab")
 }
 
+extension NSScreen {
+    /// Which of `frames` holds `point`, edges included. `CGRect.contains` leaves out the top edge
+    /// (maxY), and that is exactly where a pointer rests when you reach for the island: there it
+    /// matched no screen, and a section asked to open (⌃⌥S Smart Actions, ⌘⇧V) was dropped.
+    nonisolated static func index(holding point: CGPoint, in frames: [CGRect]) -> Int? {
+        frames.firstIndex { $0.minX <= point.x && point.x <= $0.maxX && $0.minY <= point.y && point.y <= $0.maxY }
+    }
+
+    /// The screen under the pointer (its top edge included), else the main screen.
+    static var underPointer: NSScreen? {
+        let screens = NSScreen.screens
+        return index(holding: NSEvent.mouseLocation, in: screens.map(\.frame)).map { screens[$0] } ?? NSScreen.main
+    }
+}
+
 // MARK: - Top bar buttons
 
 /// The buttons right of the notch, in order. Settings is always there and always last; the others

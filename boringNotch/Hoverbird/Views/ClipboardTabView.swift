@@ -8,6 +8,7 @@ import SwiftUI
 
 struct ClipboardTabView: View {
     @ObservedObject private var clipboard = ClipboardManager.shared
+    @ObservedObject private var smart = SmartActions.shared
     @Default(.clipboardEnabled) private var enabled
     // Read so the warning line updates when a limit changes in Settings.
     @Default(.clipboardLimitText) private var limitText
@@ -71,7 +72,16 @@ struct ClipboardTabView: View {
     }
 
     var body: some View {
-        history
+        Group {
+            // Hoverbird: Smart Actions takes the tab while a piece of text is open there.
+            if smart.isActive {
+                SmartActionsView()
+                    .transition(.opacity)
+            } else {
+                history
+            }
+        }
+        .onAppear { smart.expireIfStale() }
     }
 
     /// The history, and at its very bottom the limits note (yellow nearly full, orange full).
@@ -146,6 +156,14 @@ private struct ClipCard: View {
     let item: ClipItem
     let isLatest: Bool
     @ObservedObject private var clipboard = ClipboardManager.shared
+    @Default(.assistantEnabled) private var aiEnabled
+    @Default(.smartActionsEnabled) private var smartEnabled
+
+    /// The ✨ Smart Actions button in the card's top row: text, links and images (their text is read first).
+    private var offersSmartActions: Bool {
+        guard aiEnabled, smartEnabled, SmartActions.isAvailable else { return false }
+        return item.kind == .text || item.kind == .link || item.kind == .image
+    }
     @State private var hovering = false
     @State private var justCopied = false
 
@@ -157,6 +175,20 @@ private struct ClipCard: View {
                 }
                 Image(systemName: kindSymbol).font(.system(size: 9, weight: .bold)).foregroundStyle(.gray)
                 Spacer(minLength: 0)
+                if offersSmartActions {
+                    // Always shown (not only on hover): in the first test nobody could find Smart Actions.
+                    Button { withAnimation(.snappy) { SmartActions.shared.begin(item: item) } } label: {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(hovering ? Color.yellow : Color.yellow.opacity(0.75))
+                            .frame(width: 18, height: 15)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Smart Actions: summarize, explain, translate, rewrite…")
+                    .accessibilityLabel("Smart Actions")
+                    .accessibilityIdentifier("clip.smart")
+                }
                 if item.pinned {
                     Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.orange)
                 }
@@ -212,6 +244,9 @@ private struct ClipCard: View {
             Button("Copy") { clipboard.copy(item) }
             Button("Paste into front app") { clipboard.paste(item) }
             Button(item.pinned ? "Unpin" : "Pin") { clipboard.togglePin(item) }
+            if offersSmartActions {
+                Button("Smart Actions…") { SmartActions.shared.begin(item: item) }
+            }
             if item.kind == .link, let url = URL(string: item.text ?? "") {
                 Button("Open Link") { NSWorkspace.shared.open(url) }
             }

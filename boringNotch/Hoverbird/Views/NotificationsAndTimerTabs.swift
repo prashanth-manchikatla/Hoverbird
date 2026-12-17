@@ -619,14 +619,23 @@ private struct NotificationsCard: View {
     var width: CGFloat = 250
     @ObservedObject private var mirror = NotificationMirror.shared
     @Default(.mirrorNotifications) private var enabled
+    // Hoverbird: AI in Notifications (the ✨ button).
+    @ObservedObject private var assistant = NotificationAssistant.shared
+    @Default(.notificationsAIEnabled) private var aiEnabled
+    @Default(.assistantEnabled) private var assistantEnabled
     @State private var selectedID: UUID?
     @State private var unreadOnly = false
+
+    private var aiAvailable: Bool { aiEnabled && assistantEnabled && NotificationAssistant.isAvailable }
 
     var body: some View {
         LiveCard(width: width, tint: .blue) {
             ZStack(alignment: .topLeading) {
-                if let id = selectedID, let note = mirror.recent.first(where: { $0.id == id }) {
-                    NotificationDetail(note: note) { withAnimation(.smooth(duration: 0.28)) { selectedID = nil } }
+                if aiAvailable && assistant.isOpen {
+                    NotificationAssistantView()
+                        .transition(.opacity)
+                } else if let id = selectedID, let note = mirror.recent.first(where: { $0.id == id }) {
+                    NotificationDetail(note: note, ai: aiAvailable) { withAnimation(.smooth(duration: 0.28)) { selectedID = nil } }
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
                     list
@@ -636,6 +645,7 @@ private struct NotificationsCard: View {
         }
         .onAppear {
             mirror.syncIfNeeded()
+            assistant.expireIfStale()
             takeFocus()
         }
         .onChange(of: mirror.focusedID) { takeFocus() }
@@ -658,32 +668,13 @@ private struct NotificationsCard: View {
         let unread = mirror.unreadCount
         let items = mirror.recent.filter { !unreadOnly || !$0.isRead }
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                CardHeader(symbol: "bell.badge.fill", title: "Notifications", tint: .blue,
-                           trailing: mirror.recent.isEmpty ? nil : (unread > 0 ? "\(unread) unread" : "\(mirror.recent.count)"))
-                if !mirror.recent.isEmpty {
-                    HeaderChip(title: unreadOnly ? "Unread" : "All", symbol: unreadOnly ? "circle.fill" : "line.3.horizontal.decrease",
-                               active: unreadOnly, help: "Show only unread notifications") { withAnimation(.smooth) { unreadOnly.toggle() } }
-                    if unread > 0 {
-                        HeaderChip(title: "Mark all read", symbol: "envelope.open", help: "Mark every notification as read") { mirror.markAllRead() }
-                    }
-                }
-                if enabled && mirror.isActive {
-                    Button { mirror.syncNow() } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(mirror.isSyncing ? Color.blue : Color.gray)
-                            .rotationEffect(.degrees(mirror.isSyncing ? 360 : 0))
-                            .animation(mirror.isSyncing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .easeOut(duration: 0.2),
-                                       value: mirror.isSyncing)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Sync with Notification Center")
-                }
-                if !mirror.recent.isEmpty {
-                    HeaderChip(title: "Clear All", symbol: "xmark", help: "Clear every notification — here and in Notification Center") { mirror.clearAll() }
-                }
-            }
+            NotificationsHeader(
+                width: width, total: mirror.recent.count, unread: unread, unreadOnly: $unreadOnly,
+                ai: aiAvailable, canSync: enabled && mirror.isActive, isSyncing: mirror.isSyncing,
+                openAI: { withAnimation(.snappy) { assistant.open() } },
+                markAllRead: { mirror.markAllRead() },
+                sync: { mirror.syncNow() },
+                clearAll: { mirror.clearAll() })
             if !enabled {
                 Text("Notification mirroring is off.").font(.system(size: 11)).foregroundStyle(.gray)
             } else if !mirror.isActive {
@@ -718,11 +709,95 @@ private struct NotificationsCard: View {
     }
 }
 
-/// Small capsule button for card headers.
+/// The Notifications home's top row. The ✨ Ask AI button comes first and never shrinks, at every card
+/// width and even with no notifications; on a narrow card the other buttons become icons.
+struct NotificationsHeader: View {
+    var width: CGFloat
+    var total: Int
+    var unread: Int
+    @Binding var unreadOnly: Bool
+    var ai: Bool
+    var canSync: Bool
+    var isSyncing: Bool
+    var openAI: () -> Void
+    var markAllRead: () -> Void
+    var sync: () -> Void
+    var clearAll: () -> Void
+
+    /// Beside a live card or the camera the card is narrower: icons instead of words.
+    private var compact: Bool { width < 500 }
+    /// Very narrow: the count gives way too (the blue dots still show what's unread).
+    private var tight: Bool { width < 380 }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            CardHeader(symbol: "bell.badge.fill", title: "Notifications", tint: .blue,
+                       trailing: total == 0 || tight ? nil : (unread > 0 ? "\(unread) unread" : "\(total)"))
+            if ai {
+                NotificationsAIButton(action: openAI)
+            }
+            if total > 0 {
+                HeaderChip(title: unreadOnly ? "Unread" : "All", symbol: unreadOnly ? "circle.fill" : "line.3.horizontal.decrease",
+                           active: unreadOnly, help: "Show only unread notifications") { withAnimation(.smooth) { unreadOnly.toggle() } }
+                if unread > 0 {
+                    HeaderChip(title: "Mark all read", symbol: "envelope.open", iconOnly: compact,
+                               help: "Mark every notification as read", action: markAllRead)
+                }
+            }
+            if canSync {
+                Button(action: sync) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isSyncing ? Color.blue : Color.gray)
+                        .rotationEffect(.degrees(isSyncing ? 360 : 0))
+                        .animation(isSyncing ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .easeOut(duration: 0.2),
+                                   value: isSyncing)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Sync with Notification Center")
+            }
+            if total > 0 {
+                HeaderChip(title: "Clear All", symbol: "xmark", iconOnly: compact,
+                           help: "Clear every notification — here and in Notification Center", action: clearAll)
+            }
+        }
+    }
+}
+
+/// ✨ Ask AI on the Notifications home: the same blue sparkles as inside a message, with its name.
+struct NotificationsAIButton: View {
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Image(systemName: "sparkles").font(.system(size: 8.5, weight: .bold))
+                Text("Ask AI").font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(.blue)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(Capsule().fill(Color.blue.opacity(hovering ? 0.30 : 0.18)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .layoutPriority(2)
+        .onHover { hovering = $0 }
+        .help("Ask AI about your notifications: summarize, prioritize, read one by one, explain, mark or clear — by voice or typing")
+        .accessibilityLabel("Ask AI")
+        .accessibilityIdentifier("nai.start")
+    }
+}
+
+/// Small capsule button for card headers. It never truncates; on a narrow card it can show just its icon.
 private struct HeaderChip: View {
     let title: String
     var symbol: String? = nil
     var active = false
+    var iconOnly = false
     var help: String = ""
     let action: () -> Void
     @State private var hovering = false
@@ -730,8 +805,8 @@ private struct HeaderChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 3) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 7.5, weight: .bold)) }
-                Text(title).font(.system(size: 10, weight: .semibold))
+                if let symbol { Image(systemName: symbol).font(.system(size: iconOnly ? 8.5 : 7.5, weight: .bold)) }
+                if !iconOnly || symbol == nil { Text(title).font(.system(size: 10, weight: .semibold)) }
             }
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)
@@ -740,8 +815,10 @@ private struct HeaderChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .onHover { hovering = $0 }
         .help(help)
+        .accessibilityLabel(title)
     }
 }
 
@@ -838,6 +915,7 @@ private struct NotificationRow: View {
 /// The whole message, with what you can do with it.
 private struct NotificationDetail: View {
     let note: MirroredNotification
+    var ai = false
     let back: () -> Void
     @ObservedObject private var mirror = NotificationMirror.shared
     @State private var copied: String?
@@ -869,6 +947,22 @@ private struct NotificationDetail: View {
                     Text("Unread").font(.system(size: 9, weight: .bold)).foregroundStyle(.blue)
                 }
                 timeText(note).font(.system(size: 9.5)).foregroundStyle(.gray).lineLimit(1)
+                if ai {
+                    // Hoverbird: ask AI about this one ("explain this", "summarize it", "delete it").
+                    Button {
+                        withAnimation(.snappy) { NotificationAssistant.shared.open(about: note.id) }
+                    } label: {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.blue)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(Color.blue.opacity(0.18)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ask AI about this notification")
+                    .accessibilityIdentifier("nai.openAbout")
+                }
                 Button {
                     mirror.dismiss(note)
                     back()

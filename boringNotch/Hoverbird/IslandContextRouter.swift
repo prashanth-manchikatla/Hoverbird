@@ -137,6 +137,12 @@ final class IslandContextRouter {
         lastAuto = (section, Date())
     }
 
+    /// You started something that lives in `section` from outside the island (Smart Actions from ⌃⌥S):
+    /// the next time the island opens, it opens there.
+    func started(in section: NotchViews) {
+        record(section, .visit)
+    }
+
     /// The section changed while the island was open: you picked it (unless the island just opened to it).
     func visited(_ section: NotchViews) {
         if let auto = lastAuto, auto.section == section, Date().timeIntervalSince(auto.time) < 1.5 { return }
