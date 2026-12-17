@@ -54,7 +54,7 @@ Play a video on YouTube — in any browser or as a web app — or in a player li
 <td width="50%" valign="top">
 
 ### 🎞️ Cinema: the whole screen, your way
-Netflix, Prime Video, JioHotstar and other streaming sites can play in the **Theater**, Hoverbird's own full screen. It uses the *whole* 1.54:1 display, the strip beside the notch included; macOS keeps every full-screen app in a 16:10 area below it. Choose how a 16:9 film fills it: **Fit**, **Fill**, **Smart** (the default) or **Stretch**, plus Zoom, from the island or with the **A** key. It can reuse your browser's sign-in, so there's no extra login or device.
+Netflix, Prime Video, JioHotstar and other streaming sites can play in the **Theater**, Hoverbird's own full screen. It uses the *whole* 1.54:1 display, the strip beside the notch included; macOS keeps every full-screen app in a 16:10 area below it. Choose how a 16:9 film fills it: **Fit**, **Fill**, **Smart** (the default) or **Stretch**, plus Zoom, from the island or with the **A** key. When a show or film starts in a streaming app, web app or browser tab, the island offers once to **move it into the Theater**, at the same second. It can reuse your browser's sign-in, so there's no extra login or device.
 
 </td>
 </tr>
@@ -74,13 +74,13 @@ Switch to another app or swipe to another Space and the film keeps playing in a 
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/ai-usage.png" alt="AI Usage tab in the island">
+<img src="docs/assets/screenshots/ai-usage.png" alt="AI Usage tab in the island: Claude's limits, sessions by name at work, today's and this week's tokens">
 
 </td>
 <td width="50%" valign="top">
 
 ### ✦ AI usage, live
-**Claude Code**, **Codex**, **Gemini CLI** and **Grok CLI** usage at a glance: the 5-hour and weekly limits with a pace marker, tokens per prompt, running agents and what they're doing, and alerts before you hit a limit. API accounts (OpenRouter, OpenAI, DeepSeek) too.
+**Claude Code**, **Codex**, **Gemini CLI** and **Grok CLI** usage at a glance: the 5-hour and weekly limits with a pace marker, tokens per prompt, running agents and what they're doing, and alerts before you hit a limit. **Every session by name**: tap one for its prompts, calls, tools, files, tokens and cost. API accounts (OpenRouter, OpenAI, DeepSeek) too.
 
 </td>
 </tr>
@@ -100,13 +100,13 @@ Snap the front window into halves, thirds, quarters and more — from the island
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/notifications.png" alt="Notifications in the island">
+<img src="docs/assets/screenshots/notifications.png" alt="Notifications in the island, with ✨ Ask AI">
 
 </td>
 <td width="50%" valign="top">
 
 ### 🔔 Notifications, iPhone included
-Notification banners — including your iPhone's — land in the island. Read them in full, copy a one-time code with one tap, open or clear them; order and ride updates become a live activity with an ETA.
+Notification banners — including your iPhone's — land in the island. Read them in full, copy a one-time code with one tap, open or clear them; order and ride updates become a live activity with an ETA. Hoverbird keeps Slack (and other chat apps you pick) running hidden, so their messages arrive even with the app closed.
 
 </td>
 </tr>
@@ -171,20 +171,20 @@ Screenshots and screen recordings, plus **Copy Text** from anything on screen (o
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/capture.png" alt="Capture tab with screen tools">
+<img src="docs/assets/screenshots/capture.png" alt="Capture tab: screenshots, recordings, Copy Text, Scan QR, Pick Color and Ask about Screen">
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/clipboard.png" alt="Clipboard history in the island">
+<img src="docs/assets/screenshots/clipboard.png" alt="Clipboard history in the island, with the note that shows when Links are full">
 
 </td>
 <td width="50%" valign="top">
 
 ### 📋 Clipboard history
-Text, links, colours, images and files you copied, with pins and filters. Copied links lose their tracking junk, and ⌃⌥V pastes as plain text.
+Text, links, colours, images and files you copied, with pins and filters. **You choose how many of each kind to keep** (50 texts, 30 links, 20 images, 20 files to start). Once a kind is full, each new copy replaces its oldest, and a tiny note at the bottom turns yellow as it fills and orange when it's full. Pinned items never go. Copied links lose their tracking junk, and ⌃⌥V pastes as plain text.
 
 </td>
 </tr>
@@ -192,7 +192,7 @@ Text, links, colours, images and files you copied, with pins and filters. Copied
 <td width="50%" valign="top">
 
 ### 🫧 Make the island yours
-**Settings › Island › Glass** starts from eight looks (Solid black, Black glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear, Midnight). Then tune opacity, frost, tint, edge highlight, gloss, shadow and what sits under the notch, with a live preview over a web page, code or wallpaper that stays pinned at the top while you scroll. **Settings › Top bar** turns each tab and button on or off. Nothing changes until you press **Apply**, and **Default** brings back Hoverbird's own look.
+**Settings › Island › Glass** starts from eight looks (Solid black, Black glass, Smoked, Frosted, Tinted window, Liquid Glass, Liquid Clear — the default — and Midnight). Then tune opacity, frost, tint, edge highlight, gloss, shadow and what sits under the notch, with a live preview over a web page, code or wallpaper that stays pinned at the top while you scroll. **Settings › Top bar** turns each tab and button on or off. Nothing changes until you press **Apply**, and **Default** brings back Hoverbird's own look.
 
 </td>
 <td width="50%" valign="top">
@@ -219,10 +219,10 @@ Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃�
 
 <p align="center"><sub>Video in the YouTube demo: <i>Big Buck Bunny</i> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Notifications and clipboard show demo content; the Cinema pictures use a test film made for them.</sub></p>
 
-**And more:** ☕️ Awake (keep the Mac up, even with the lid closed) · 📅 Calendar with Join buttons and weather · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
+**And more:** ☕️ Awake (keep the Mac up, even with the lid closed — or on every time Hoverbird starts) · 📅 meeting alerts with a Join button, a calendar and weather · 🔊 volume and brightness in the notch · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
 
 <p align="center">
-  <img src="docs/assets/screenshots/ai-window.png" alt="The AI Usage window: limits, charts, tasks and sessions" width="88%">
+  <img src="docs/assets/screenshots/ai-window.png" alt="The AI Usage window: limits, charts and every session by name" width="88%">
   <br><sub>The AI Usage window: limits with pace, 30-day history, and tables for tasks, sessions, models, projects and every call — all exportable to CSV.</sub>
 </p>
 
@@ -230,23 +230,24 @@ Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃�
 
 | | |
 |---|---|
-| **Live Activities** | Recording, timers, iPhone orders & rides, iPhone Live Activities, next meeting, media, Awake — one primary activity wraps the camera, a second floats as a bubble, iPhone-style. |
+| **Live Activities** | Recording, timers, iPhone orders & rides, iPhone Live Activities, next meeting and meeting alerts, media, Awake — one primary activity wraps the camera, a second floats as a bubble, iPhone-style. |
+| **Island** | Hovering opens the section for what you did last (a copy → Clipboard, a video → Home, an agent at work → AI Usage, a screenshot → Capture, a download → Shelf); volume, display and keyboard brightness shown in the notch instead of macOS's indicator (or keep Apple's, *Settings › HUDs*). |
 | **Media** | Now Playing for every app (Music, Spotify, browsers, web apps), lyrics, visualizer — and the playing **video itself** in the artwork. |
-| **Cinema** | Streaming sites on the whole 1.54:1 screen (the Theater) with Fit, Fill, Smart and Stretch plus Zoom; a floating mini player you can drag, tuck and resize, which stays put when you swipe between Spaces; a quiet island and held notifications while you watch, and what you missed afterwards. |
+| **Cinema** | Streaming sites on the whole 1.54:1 screen (the Theater) with Fit, Fill, Smart and Stretch plus Zoom; an offer to move a show or film into the Theater when it starts, at the same second; posters for every service; a floating mini player you can drag, tuck and resize, which stays put when you swipe between Spaces; a quiet island and held notifications while you watch, and what you missed afterwards. |
 | **Look** | Eight glass looks to start from, then opacity, frost, tint, edge highlight, gloss and shadow with a live preview; a Top bar page that turns each tab and button on or off. |
-| **AI Usage** | Limits, tokens, tasks, sessions, running agents and alerts for Claude Code, Codex, Gemini CLI, Grok CLI and API accounts. |
+| **AI Usage** | Limits, tokens, tasks, running agents and alerts for Claude Code, Codex, Gemini CLI, Grok CLI and API accounts; every session by name, with its prompts, calls, tools, files, tokens and cost. |
 | **Focus** | Pomodoro sessions, focus sounds, streaks, 20-20-20 eye-break reminders. |
 | **Notes** | To-dos and a quick note, saved only on your Mac. |
 | **Camera** | A mirror on every tab; photos, video with sound, full screen. Uses your Mac's camera, with a one-click switch to a nearby iPhone (Continuity Camera). |
 | **Capture** | Screenshots, screen recording (system audio + mic), Copy Text (OCR), Scan QR, Pick Color. |
-| **Clipboard** | History of text, links, colours, images and files; pinning; tracking stripped from copied links; paste as plain text. |
-| **Notifications** | Mirrors notification banners (including your iPhone's), with read, copy OTP, open, mark read and clear; **✨ Ask AI** summarizes, ranks, reads one by one, explains, marks or clears them by voice or typing. |
+| **Clipboard** | History of text, links, colours, images and files; a limit for each kind that works like a ring (the newest copy replaces the oldest), with a small yellow/orange note as it fills; pinning; tracking stripped from copied links; paste as plain text. |
+| **Notifications** | Mirrors notification banners (including your iPhone's), with read, copy OTP, open, mark read and clear; keeps Slack and other chat apps you pick running hidden so their messages arrive; **✨ Ask AI** summarizes, ranks, reads one by one, explains, marks or clears them by voice or typing. |
 | **AI & Voice** | Apple's on-device model and speech recognition (macOS 26 with Apple Intelligence; free, offline, nothing leaves the Mac). Smart Actions on copied text, images and screen areas: summarize, explain, translate, rewrite, to-dos & dates, or your own instruction, by voice or typing. Listens with the Mac's own microphone, so Bluetooth earbuds stay out of call mode. |
-| **Meetings** | Mute the microphone for every app at once (⌃⌥M), a "Muted" indicator during calls, camera-in-use alerts, one-click Join for upcoming meetings. |
+| **Meetings** | An alert before a meeting and when it starts, with one-click Join (Zoom, Meet, Teams, Webex, FaceTime); mute the microphone for every app at once (⌃⌥M), a "Muted" indicator during calls, camera-in-use alerts. |
 | **Windows** | Snap layouts (halves, thirds, quarters…), split the screen between the windows you pick (2–6, in your order), quit apps. |
 | **Devices** | AirPods and Bluetooth batteries, charging, connectivity, battery alerts at your levels, downloads and drives. |
 | **Monitor** | CPU (per cluster), GPU, memory, power and temperatures — no admin rights needed. |
-| **Awake** | Keep the Mac awake for a while, until a time, or with the lid closed. |
+| **Awake** | Keep the Mac awake for a while, until a time, or with the lid closed — or turn it on by default, so it's on every time Hoverbird starts, updates included. |
 
 See **[docs/features.md](docs/features.md)** for the complete tour.
 
@@ -280,7 +281,9 @@ reinstall from scratch. `HOVERBIRD_VERSION=1.2.3` installs a particular release.
 3. Open Hoverbird. The first time, macOS says it can't check the developer — Hoverbird isn't notarized by
    Apple yet — so go to **System Settings › Privacy & Security** and click **Open Anyway** (only once).
 
-Then grant the permissions you want (see below). Hoverbird starts at login from then on.
+The first launch shows one **Allow Hoverbird** screen with every permission and what it's for: **Allow All**
+asks for each in turn, or allow only the ones you want ([Permissions](#permissions)). Hoverbird starts at
+login from then on.
 
 ### Updates
 
@@ -292,7 +295,8 @@ looks any time). Update Now downloads it, checks it, swaps it in and restarts Ho
 permissions stay as they are: every release is signed with the same Hoverbird release key, so macOS
 recognises the new version as the same app. *Later* reminds you again in three days, *Skip This Version*
 doesn't; the menu bar menu and *Settings › About › Updates* have the update too, and the daily check can
-be turned off there. Nothing is downloaded or installed until you click Update Now.
+be turned off there. Nothing is downloaded or installed until you click Update Now. If *Settings › Awake ›
+Turn Awake on by default* is on, Awake is back on as soon as the new version starts.
 
 If you [built Hoverbird yourself](#build-from-source), Update Now builds the new release from source
 instead, so it stays signed with your own identity — see [docs/building.md](docs/building.md#updating-a-build-of-your-own).
@@ -331,19 +335,23 @@ Details, options and troubleshooting: **[docs/building.md](docs/building.md)**.
 
 ## Permissions
 
-Hoverbird asks only for what a feature needs, and every feature works on its own.
+Hoverbird asks only for what a feature needs, and every feature works on its own. The first launch lists
+them all on one screen with **Allow All**, and *Settings › Permissions* shows the same checklist any time.
+macOS still shows its own Allow for each one: no app can grant itself a permission.
 
 If macOS ever switches one off again — after an update or a reinstall signed differently, a reset in
 System Settings — Hoverbird says so in the island with **Fix**, instead of the feature quietly stopping.
 
 | Permission | Used for |
 |---|---|
-| Accessibility | Notification mirroring, media fallbacks, window snapping, ⌘C ⌘C, paste |
+| Accessibility | Notification mirroring, iPhone Live Activities, the Netflix poster, media fallbacks, window snapping, the volume and brightness keys, ⌘C ⌘C, paste |
 | Screen & System Audio Recording | Screenshots, screen recording, the live video in the artwork, Copy Text |
-| Camera / Microphone | The mirror, photos and videos; the mic is on only while recording, or while you talk to Hoverbird (no Speech Recognition permission needed) |
-| Calendars & Reminders | Upcoming meetings and the Join button, reminders next to the calendar |
+| Camera / Microphone | The mirror, photos and videos, sound in screen recordings; the mic is on only while recording, or while you talk to Hoverbird (no Speech Recognition permission needed) |
+| Calendars & Reminders | Upcoming meetings, meeting alerts and the Join button, reminders next to the calendar |
 | Location | Weather, and the Wi-Fi network name |
 | Bluetooth | AirPods and accessory batteries |
+| Downloads folder | Finished-download alerts and the Shelf |
+| Desktop folder | Saving screenshots and recordings there (the default folder) |
 | Automation | Controlling Music and Spotify; Cinema's picture modes in Safari and Chrome-family browsers |
 | Full Disk Access *(optional)* | Only for *Settings › Cinema › Reuse my browser sign-in* (off unless you turn it on) |
 
@@ -356,17 +364,25 @@ and **[docs/security.md](docs/security.md)** for how Hoverbird keeps those permi
 | Shortcut | Action |
 |---|---|
 | ⌘⇧I | Open or close the island |
+| ⌘⇧H | Peek at what's playing |
 | ⌃⌥C · ⌘C ⌘C | Open the clipboard |
+| ⌃⌥L | Open Notifications |
 | ⇧⌘2 | Copy text from the screen |
 | ⌃⌥S | Ask about Screen: pick an area, then summarize, explain, translate… |
 | Hold ⌃⌥T | Say what to do with what you copied last |
-| ⌃⌥M | Mute / unmute the microphone |
+| ⌃⌥M | Mute / unmute the microphone in every app |
 | ⌃⌥V | Paste as plain text |
-| ⌃⌥A | Keep the Mac awake |
+| ⌃⌥A | Turn Awake on or off |
 | ⌃⌥ ← → ↑ ↓ · ↩ · ⌫ | Snap the front window to a half · fill · restore |
 | ⌃⌥ D / F / G | Snap to the left / center / right third |
 
-All shortcuts can be changed in Settings.
+You can change every shortcut except the window-snapping ones in Settings, and give a key to more there:
+screenshot a selection or the full screen, record a selection, start or stop a full-screen recording,
+and pick a colour from the screen.
+
+- **In the Theater:** **A** switches the picture mode (Fit → Fill → Smart → Stretch) · **Esc** drops to the
+  mini player (twice closes the Theater) · **⌘W** closes · **⌘[** / **⌘]** go back / forward · **⌘R** reloads.
+- **In the camera's full screen:** **Space** takes a photo · **R** starts or stops a video · **Esc** closes.
 
 ## FAQ
 
@@ -401,7 +417,7 @@ Yes — on external displays and Macs without a notch the island floats at the t
 
 ## Roadmap
 
-Hoverbird is in **beta**. Next up: answering an agent's permission prompts from the island, file actions
+Next up: answering an agent's permission prompts from the island, file actions
 on the Shelf (convert, compress, remove background, merge PDFs), a teleprompter, and a world clock. Ideas
 are welcome in [Discussions](https://github.com/prashanth-manchikatla/Hoverbird/discussions/categories/ideas).
 
