@@ -170,7 +170,7 @@ and it reads up to about 1,600 words at a time.
 
 ### AI in Notifications
 
-The ✨ **AI** button in the Notifications tab asks *What do you want to do?* Tap a choice, or **Say** or **Type**
+The ✨ **Ask AI** button at the top of the Notifications tab (always there, even when the list is empty) asks *What do you want to do?* Tap a choice, or **Say** or **Type**
 anything about your notifications, and it happens at once:
 
 - **Summarize** all of them, the unread or important ones, one message, or everything from someone (“what did Alex
@@ -286,7 +286,7 @@ A live view of how much AI you use, read from the logs your tools already keep o
   Notifications tab that stays in sync with Notification Center.
 - Read a notification in full, open it, mark it read, copy it or its one-time code, open its link, clear
   it or mute its app.
-- **AI** (✨): summarize, prioritize, read one by one, explain, mark or clear by voice or typing
+- **Ask AI** (✨): summarize, prioritize, read one by one, explain, mark or clear by voice or typing
   ([AI in Notifications](#ai-in-notifications)).
 - Order, delivery and ride updates become a persistent activity with the stage and a live ETA.
 - iPhone Live Activities that macOS shows in the menu bar are mirrored too.

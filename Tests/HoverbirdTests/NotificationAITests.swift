@@ -333,6 +333,11 @@ let notificationAITests = TestSuite("NotificationAI", [
         expectEqual(assistant.phase, .done("No notifications right now."))
         assistant.close()
     },
+    test("with nothing to read, ✨ says why: mirroring off, or no Accessibility") {
+        expect(NotificationAssistant.emptyMessage(mirroringOn: false, canRead: false).hasPrefix("Notification mirroring is off"))
+        expect(NotificationAssistant.emptyMessage(mirroringOn: true, canRead: false).contains("allow Accessibility"))
+        expectEqual(NotificationAssistant.emptyMessage(mirroringOn: true, canRead: true), "No notifications right now.")
+    },
 
     // MARK: What the model would get
 

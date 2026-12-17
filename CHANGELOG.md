@@ -16,7 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   shorter, formal, friendly) or pull out the to-dos and dates of text you copied or picked on screen, or say or type
   your own instruction. On every Clipboard card (✨), in **Capture › Ask about Screen** (⌃⌥S), and by holding
   **⌃⌥T** and saying what to do with what you copied last. Copy, paste, read aloud or save the result to Notes.
-- **AI in Notifications:** the ✨ **AI** button in the Notifications tab asks what you want to do; say or type it.
+- **AI in Notifications:** the ✨ **Ask AI** button at the top of the Notifications tab asks what you want to do; say or type it.
   Summarize everything, the unread or important ones, or someone's messages; rank them by importance; read them one
   by one (or the first, last or middle one) and read aloud; explain one; mark read or unread (all, some, or from
   certain people) with Undo; show the read ones, the OTPs or the offers; count them; open one; delete one at once

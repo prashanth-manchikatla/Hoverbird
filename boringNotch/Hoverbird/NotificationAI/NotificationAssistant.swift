@@ -219,7 +219,10 @@ final class NotificationAssistant: ObservableObject {
 
         let all = store.notes
         guard !all.isEmpty else {
-            phase = .done("No notifications right now.")
+            // The ✨ is on the Notifications home even when it's empty: say why there's nothing to work on.
+            let live = store is NotificationMirror
+            phase = .done(Self.emptyMessage(mirroringOn: !live || Defaults[.mirrorNotifications],
+                                            canRead: !live || NotificationMirror.shared.isActive))
             heading = ""
             return
         }
@@ -664,6 +667,13 @@ final class NotificationAssistant: ObservableObject {
     nonisolated static func describe(_ note: MirroredNotification) -> String {
         let title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty || title == note.appName ? "the \(note.appName) notification" : "\(note.appName) · \(title)"
+    }
+
+    /// What ✨ says when there are no notifications at all.
+    nonisolated static func emptyMessage(mirroringOn: Bool, canRead: Bool) -> String {
+        if !mirroringOn { return "Notification mirroring is off — turn on “Mirror notifications into the island” in Settings." }
+        if !canRead { return "Hoverbird can't read your notifications yet — allow Accessibility for Hoverbird in System Settings." }
+        return "No notifications right now."
     }
 
     /// "No unread notifications from Alex.", "There's no notification number 9."
