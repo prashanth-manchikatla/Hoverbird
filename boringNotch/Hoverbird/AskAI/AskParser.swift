@@ -337,7 +337,9 @@ enum AskParser {
         if c.matches(#"^(?:toggle|switch)(?: my| the)? (?:mic|microphone)(?: mute)?$"#) { return .mic(mute: nil) }
 
         if c.matches(#"^(?:unpin|stop pinning|let go of)(?: the| hoverbird| the island| island)?$"#) { return .pin(false) }
-        if c.matches(#"^(?:pin|keep open|keep)(?: the| hoverbird| the island| island)+(?: open)?$"#) || c.s == "pin" { return .pin(true) }
+        // Each word has one place, so no text can be split two ways: a repeated group here
+        // (" the island" read as one or as two) backtracked exponentially on a long line.
+        if c.matches(#"^(?:pin|keep open|keep)(?: the(?: hoverbird)?(?: island)?| hoverbird(?: island)?| island)(?: open)?$"#) || c.s == "pin" { return .pin(true) }
 
         if c.matches(#"^(?:play pause|toggle play|toggle playback|play or pause)$"#) { return .media(.toggle) }
         if c.matches(#"^(?:play|resume|continue|unpause)(?: the| my)?(?: music| song| video| track| media| playback| audio| it)?$"#) { return .media(.play) }

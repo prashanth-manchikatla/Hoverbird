@@ -141,7 +141,21 @@ let askParserTests = TestSuite("AskParser", [
         expectEqual(parse("pause the music"), .media(.pause))
         expectEqual(parse("next song"), .media(.next))
         expectEqual(parse("pin the island"), .pin(true))
+        expectEqual(parse("keep hoverbird open"), .pin(true))
+        expectEqual(parse("keep open the island"), .pin(true))
+        expectEqual(parse("keep the hoverbird island open"), .pin(true))
         expectEqual(parse("never mind"), .dismiss)
+    },
+
+    test("a long line of repeated words can't stall the parser") {
+        // The model's lines are parsed too. The old pin pattern took about 56 ms at 18 repeats
+        // and doubled every two more; 24 would take seconds.
+        let line = "pin" + String(repeating: " the island", count: 24) + " x"
+        let start = Date()
+        let command = parse(line)
+        let seconds = Date().timeIntervalSince(start)
+        expect(command != .pin(true), "not a pin request")
+        expect(seconds < 0.25, "parsed in \(String(format: "%.3f", seconds)) s")
     },
 
     test("things Hoverbird can't do aren't forced into a command") {
