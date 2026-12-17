@@ -169,6 +169,19 @@ final class UpdateChecker: ObservableObject {
         (Bundle.main.object(forInfoDictionaryKey: "HBSourceDirty") as? String) == "1"
     }
 
+    /// Settings › About's "Release name": "Hoverbird 1.2.0", or "Hoverbird 1.2.0 (your build)" for a build
+    /// made from source (build.sh gives it the number of the newest release it contains).
+    nonisolated static var releaseName: String {
+        releaseName(release: currentVersion,
+                    shortVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+    }
+
+    nonisolated static func releaseName(release: ReleaseVersion?, shortVersion: String?) -> String {
+        if let release { return "Hoverbird \(release.description)" }
+        guard let shortVersion, !shortVersion.isEmpty else { return "Hoverbird (your build)" }
+        return "Hoverbird \(shortVersion) (your build)"
+    }
+
     nonisolated static var currentDescription: String {
         if let version = currentVersion { return version.description }
         if let commit = sourceCommit { return "your build of \(commit.prefix(7))" + (sourceDirty ? " with uncommitted changes" : "") }

@@ -96,6 +96,12 @@ let selfUpdateTests = TestSuite("Self-update", [
         expect(UpdateChecker.parityText(.unreleased, release: "1.0.0").contains("aren't released yet"))
         expect(UpdateChecker.parityText(.notOnGitHub, release: "1.0.0").contains("aren't on GitHub"))
     },
+    test("Settings › About names the real release; a build of your own says so") {
+        expectEqual(UpdateChecker.releaseName(release: ReleaseVersion("1.2.0"), shortVersion: "1.2.0"), "Hoverbird 1.2.0")
+        expectEqual(UpdateChecker.releaseName(release: ReleaseVersion("1.3.0-beta.1"), shortVersion: "1.3.0"), "Hoverbird 1.3.0-beta.1")
+        expectEqual(UpdateChecker.releaseName(release: nil, shortVersion: "1.2.0"), "Hoverbird 1.2.0 (your build)")
+        expectEqual(UpdateChecker.releaseName(release: nil, shortVersion: nil), "Hoverbird (your build)")
+    },
     test("only full lowercase commit hashes count") {
         expectEqual(UpdateChecker.validCommit("7f538cc0a1b2c3d4e5f60718293a4b5c6d7e8f90"), "7f538cc0a1b2c3d4e5f60718293a4b5c6d7e8f90")
         expectNil(UpdateChecker.validCommit("7f538cc"))
