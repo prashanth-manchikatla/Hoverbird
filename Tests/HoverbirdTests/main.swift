@@ -55,6 +55,9 @@ let suites: [TestSuite] = [
     awakeOnByDefaultTests,
     clipboardLimitTests,
     notificationAITests,
+    askParserTests,
+    askBriefTests,
+    askBrainTests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

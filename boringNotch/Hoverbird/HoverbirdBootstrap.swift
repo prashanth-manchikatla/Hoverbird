@@ -67,6 +67,8 @@ enum HoverbirdBootstrap {
         restoreLostPermissions()
 
         registerShortcuts()
+        // Ask Hoverbird: the Ask box and Right Option to talk (Settings › AI & Voice).
+        AskHoverbird.shared.start()
         enableLaunchAtLoginOnce()
         // Started while the Mac is locked (a login item can be): nothing personal over the lock screen.
         IslandLockScreen.shared.setLocked(IslandLockScreen.screenIsLockedNow())

@@ -170,9 +170,13 @@ enum BirdWings {
     static let canvasHeight = windowSize.height
     static let cx = width / 2
 
-    static let islandPath = NotchShape(topCornerRadius: cornerRadiusInsets.opened.top,
-                                       bottomCornerRadius: cornerRadiusInsets.opened.bottom)
-        .path(in: CGRect(x: 0, y: 0, width: width, height: height))
+    static let islandPath = islandOutline(height: height)
+
+    /// The open island's outline at `height` (Home is taller while Ask Hoverbird's field shows).
+    static func islandOutline(height: CGFloat) -> Path {
+        NotchShape(topCornerRadius: cornerRadiusInsets.opened.top, bottomCornerRadius: cornerRadiusInsets.opened.bottom)
+            .path(in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
 
     static func pillPath(_ size: CGSize) -> Path {
         NotchShape(topCornerRadius: cornerRadiusInsets.closed.top, bottomCornerRadius: cornerRadiusInsets.closed.bottom)
@@ -412,6 +416,8 @@ struct IslandWingsLayer: View, Animatable {
     var pill: CGSize
     /// Bumped once per opening: a few loose feathers drift down.
     var driftTrigger: Int
+    /// The open island's height (taller on Home with Ask Hoverbird's field); it glides when it changes.
+    var islandHeight: CGFloat = BirdWings.height
 
     @State private var field = WingFillField()
     @Default(.islandGlassRim) private var rimEnabled
@@ -420,9 +426,12 @@ struct IslandWingsLayer: View, Animatable {
     @Default(.enableShadow) private var shadowEnabled
     @Default(.islandShadowOpacity) private var shadowOpacity
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(progress, islandHeight) }
+        set {
+            progress = newValue.first
+            islandHeight = newValue.second
+        }
     }
 
     var body: some View {
@@ -437,16 +446,17 @@ struct IslandWingsLayer: View, Animatable {
             return field.image(radius: f * 400)
         }()
         let pillPath = BirdWings.pillPath(pill)
+        let islandPath = abs(islandHeight - BirdWings.height) < 0.5 ? BirdWings.islandPath : BirdWings.islandOutline(height: islandHeight)
         ZStack(alignment: .top) {
             ZStack {
-                IslandBackground(isOpen: true, notchHeight: pill.height, height: BirdWings.height)
+                IslandBackground(isOpen: true, notchHeight: pill.height, height: islandHeight)
                 // Solid black at the very start and end, like the closed pill it grows from.
                 Color.black.opacity(Double(1 - smooth(0, 0.3, clamp(p))))
             }
             .frame(width: BirdWings.width, height: BirdWings.canvasHeight)
             .mask(alignment: .topLeading) {
                 if settled {
-                    BirdWings.islandPath.fill(Color.white)
+                    islandPath.fill(Color.white)
                         .frame(width: BirdWings.width, height: BirdWings.canvasHeight, alignment: .topLeading)
                 } else {
                     Canvas { context, _ in
@@ -460,7 +470,7 @@ struct IslandWingsLayer: View, Animatable {
                             bird(context)
                         } else {
                             var inside = context
-                            inside.clip(to: BirdWings.islandPath)
+                            inside.clip(to: islandPath)
                             bird(inside)
                             if let fillImage {
                                 inside.draw(Image(decorative: fillImage, scale: 1),
@@ -496,7 +506,7 @@ struct IslandWingsLayer: View, Animatable {
             if rimEnabled, glassStyle != .solid, p > 0.93 {
                 NotchShape(topCornerRadius: cornerRadiusInsets.opened.top, bottomCornerRadius: cornerRadiusInsets.opened.bottom)
                     .stroke(LinearGradient.islandRim(rimStrength), lineWidth: 1)
-                    .frame(width: BirdWings.width, height: BirdWings.height)
+                    .frame(width: BirdWings.width, height: islandHeight)
                     .opacity(Double(smooth(0.93, 1, clamp(p))))
             }
 

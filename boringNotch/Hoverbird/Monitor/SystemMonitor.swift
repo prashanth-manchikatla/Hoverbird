@@ -56,7 +56,8 @@ struct MonitorHistory: Equatable {
 final class SystemMonitor: ObservableObject {
     static let shared = SystemMonitor()
 
-    enum Viewer: Hashable { case tab, window, island }
+    /// `ask`: a one-off reading for Ask Hoverbird's "How's my Mac?" (attached for about a second).
+    enum Viewer: Hashable { case tab, window, island, ask }
 
     @Published private(set) var snapshot: SystemSnapshot?
     @Published private(set) var history = MonitorHistory()
@@ -99,7 +100,7 @@ final class SystemMonitor: ObservableObject {
     }
 
     private var interval: Double? {
-        if viewers.contains(.window) || viewers.contains(.tab) { return 1 }
+        if viewers.contains(.window) || viewers.contains(.tab) || viewers.contains(.ask) { return 1 }
         if viewers.contains(.island) { return 2 }
         return nil
     }
@@ -122,7 +123,7 @@ final class SystemMonitor: ObservableObject {
     private func tick() {
         guard !sampling else { return }
         sampling = true
-        let processes = viewers.contains(.window) || viewers.contains(.tab)
+        let processes = viewers.contains(.window) || viewers.contains(.tab) || viewers.contains(.ask)
         let system = viewers.contains(.window)
         var apps: [pid_t: (name: String, bundleID: String?)] = [:]
         if processes {

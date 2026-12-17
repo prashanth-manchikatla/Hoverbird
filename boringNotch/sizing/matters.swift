@@ -14,7 +14,17 @@ let batterySneakSize: CGSize = .init(width: 160, height: 1)
 
 let shadowPadding: CGFloat = 20
 let openNotchSize: CGSize = .init(width: 680, height: 190)
-let windowSize: CGSize = .init(width: openNotchSize.width, height: openNotchSize.height + shadowPadding)
+/// Hoverbird: the Ask field's row at the bottom of Home (AskHomeField). Home grows by this much, so the
+/// player and its card keep their room; the window is tall enough for it.
+let askHomeFieldRowHeight: CGFloat = 36
+let windowSize: CGSize = .init(width: openNotchSize.width, height: openNotchSize.height + askHomeFieldRowHeight + shadowPadding)
+
+/// Hoverbird: the open island's size for a section: Home is taller while its Ask field shows; every other
+/// section keeps `openNotchSize`.
+@MainActor func openIslandSize(for view: NotchViews) -> CGSize {
+    guard view == .home, AskHomeField.isShown else { return openNotchSize }
+    return CGSize(width: openNotchSize.width, height: openNotchSize.height + askHomeFieldRowHeight)
+}
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 enum MusicPlayerImageSizes {
