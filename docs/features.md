@@ -33,7 +33,7 @@ tuned or switched off.
   Clear at 30%, so you see what's behind the open island. The compact pill stays solid black by default so it
   melts into the camera housing.
 
-  <img src="assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview over a web page, code or wallpaper, the Apply bar and eight looks to start from" width="62%">
+  <img src="assets/screenshots/settings-glass.png" alt="Settings › Island › Glass: a live preview over a web page, code or wallpaper, Default · Revert · Apply, and eight looks to start from" width="62%">
 
 - **Wings:** opening, a bird opens its wings and lower body beside the notch — coverts, secondaries, then the
   primaries fanning out, with real feather detail — and then the island's glass fills out from the bird itself
