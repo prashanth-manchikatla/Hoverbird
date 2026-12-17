@@ -28,8 +28,14 @@ struct ContentView: View {
     @ObservedObject var interactionLock = IslandInteractionLock.shared
     /// Over the lock screen the island shows nothing personal (IslandLockScreen).
     @ObservedObject var lockScreen = IslandLockScreen.shared
+    /// Ask Hoverbird shows in place of Home's cards while it listens or answers (only whether it shows:
+    /// the island doesn't redraw with each word of an answer).
+    @ObservedObject var askPresence = AskPresence.shared
     @Default(.islandMotionStyle) var motionStyle
     @Default(.islandShadowOpacity) var islandShadowOpacity
+    /// Ask Hoverbird's field at the bottom of Home (Home is taller while it shows).
+    @Default(.askHomeField) private var askHomeField
+    @Default(.askHoverbirdEnabled) private var askEnabled
     @State private var pillWidth: CGFloat = 0
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
@@ -53,9 +59,18 @@ struct ContentView: View {
     @State private var lastClosedPill: CGSize = .zero
     @State private var wingGeneration = 0
     @State private var featherDrift = 0
+    /// The open island's height the wing glass fills (kept while the island folds closed).
+    @State private var wingIslandHeight: CGFloat = openNotchSize.height
 
     private var wingsEnabled: Bool { motionStyle.isWings && !reduceMotion }
     private var wingsActive: Bool { wingsEnabled && wingsShown }
+
+    /// Ask Hoverbird's field shows under Home's player: the island is open on Home and has the field's row.
+    private var showsHomeField: Bool {
+        vm.notchState == .open && coordinator.currentView == .home && !lockScreen.isLocked
+            && !coordinator.helloAnimationRunning
+            && vm.notchSize.height >= openNotchSize.height + askHomeFieldRowHeight - 0.5
+    }
 
     @Namespace var albumArtNamespace
 
@@ -156,7 +171,7 @@ struct ContentView: View {
                     .transition(.identity)
             }
             if wingsActive {
-                IslandWingsLayer(progress: wingProgress, pill: wingPill, driftTrigger: featherDrift)
+                IslandWingsLayer(progress: wingProgress, pill: wingPill, driftTrigger: featherDrift, islandHeight: wingIslandHeight)
                     .transition(.identity)
             }
             if vm.notchState == .closed, !vm.hideOnClosed, let secondary = hub.secondary, pillWidth > 0 {
@@ -171,7 +186,18 @@ struct ContentView: View {
                     .zIndex(3)
             }
             VStack(spacing: 0) {
-                let mainLayout = NotchLayout()
+                // Hoverbird: on Home, Ask Hoverbird's field sits in its own row under the player (the island
+                // is that much taller there), so the player and its card keep their size and place. It stays
+                // on the island's bottom edge whatever shows above it (an answer is a little shorter).
+                let mainLayout = VStack(spacing: 0) {
+                    NotchLayout()
+                    if showsHomeField {
+                        Spacer(minLength: 0)
+                        AskHomeField()
+                            .modifier(IslandTextShadow(isOpen: true))
+                            .transition(wingsEnabled ? .wingReveal : .opacity)
+                    }
+                }
                     .frame(alignment: .top)
                     .padding(
                         .horizontal,
@@ -331,6 +357,7 @@ struct ContentView: View {
         .task(id: vm.notchState) {
             awaySince = nil
             visitedSinceOpen = false
+            AskHoverbird.shared.islandDidChange(open: vm.notchState == .open, screen: vm.screenUUID)
             guard vm.notchState == .open else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(450))
@@ -353,10 +380,25 @@ struct ContentView: View {
         .onChange(of: coordinator.currentView) { _, view in
             // Hoverbird: a section you open yourself is "what you did last" (IslandContextRouter).
             if vm.notchState == .open { IslandContextRouter.shared.visited(view) }
+            // Home is taller with Ask Hoverbird's field; other sections keep their height.
+            vm.refreshOpenSize()
+        }
+        .onChange(of: askHomeField) { vm.refreshOpenSize() }
+        .onChange(of: askEnabled) { vm.refreshOpenSize() }
+        // Typing shows the field even when Settings hides it.
+        .onChange(of: askPresence.typing) { vm.refreshOpenSize() }
+        .onChange(of: vm.notchSize) { old, new in
+            // The wing glass follows the open island's height (gliding when a section changes it).
+            guard vm.notchState == .open, new.height >= openNotchSize.height, new.height != wingIslandHeight else { return }
+            if old.height >= openNotchSize.height {
+                withAnimation(.smooth(duration: 0.3)) { wingIslandHeight = new.height }
+            } else {
+                wingIslandHeight = new.height
+            }
         }
         .onChange(of: interactionLock.menuOpen) { _, open in
             // A menu from the island just closed: collapse if the pointer left meanwhile.
-            guard !open, vm.notchState == .open, !isHovering else { return }
+            guard !open, vm.notchState == .open, !isHovering, !interactionLock.askActive else { return }
             if !SharingStateManager.shared.preventNotchClose && !vm.isBatteryPopoverActive && !IslandPinState.shared.pinned { vm.close() }
         }
         .background(dragDetector)
@@ -524,6 +566,9 @@ struct ContentView: View {
                     VStack {
                         if lockScreen.isLocked {
                             LockedIslandView(albumArtNamespace: albumArtNamespace)
+                        } else if askPresence.presenting && coordinator.currentView == .home {
+                            // Ask lives in Home: its answers show in place of Home's cards.
+                            AskIslandView()
                         } else {
                         switch coordinator.currentView {
                         case .home:
@@ -761,7 +806,8 @@ struct ContentView: View {
     /// up at that instant) or a "keep open" flag went stale. Legit reasons to stay open still
     /// count, but only for a while; pinning keeps it open for good.
     private func closeIfAbandoned() {
-        guard vm.notchState == .open, !IslandPinState.shared.pinned, !coordinator.firstLaunch else {
+        guard vm.notchState == .open, !IslandPinState.shared.pinned, !coordinator.firstLaunch,
+              !IslandInteractionLock.shared.askActive else {
             awaySince = nil
             return
         }

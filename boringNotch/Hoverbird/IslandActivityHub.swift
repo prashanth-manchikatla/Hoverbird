@@ -292,6 +292,8 @@ final class IslandInteractionLock: ObservableObject {
     @Published private(set) var menuOpen = false
     /// Hoverbird is driving Notification Center (sync / clear) — keep the island open.
     @Published var automationActive = false
+    /// Ask Hoverbird is listening or working out a request in the island — keep it open.
+    @Published var askActive = false
     private var observers: [Any] = []
 
     private init() {
@@ -309,5 +311,5 @@ final class IslandInteractionLock: ObservableObject {
         })
     }
 
-    var isLocked: Bool { menuOpen || automationActive }
+    var isLocked: Bool { menuOpen || automationActive || askActive }
 }

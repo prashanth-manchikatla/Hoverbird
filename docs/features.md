@@ -149,6 +149,63 @@ the speech language (English first), the microphone and **Try voice**. Hoverbird
 microphone unless you pick the system's: Bluetooth earbuds then stay out of call mode, so your music keeps playing
 clearly and listening starts at once.
 
+### Ask Hoverbird
+
+Ask Hoverbird to do something, ask about what's on your Mac, or just talk to it, by voice or by typing:
+
+- **Talk:** hold **Right Option**, say what you want, and let go: it happens as you let go. Press Right Option twice
+  to keep listening hands-free, and once more when you're done. Right Option pressed with another key (⌥-letters,
+  shortcuts) is left alone.
+- **Type:** click the **Ask field at the bottom of Home** (under the player; Home is a little taller for it, so the
+  player and its card don't move) and type right there. Tapping Right Option puts the caret in the same field (the
+  island opens on Home). Ask lives in Home: there's no Ask button or section anywhere else, answers show in Home
+  (from another section the island switches to Home for the answer, then goes back), and no box or window opens. As you type, the field says what Return will do (“↩ Start a 10 min timer”) and
+  shows an example Tab fills in (↑↓ show another); Esc or a click elsewhere stops typing, and your app gets the
+  keyboard back.
+
+What you can ask:
+
+- **Go somewhere:** “show notifications”, “what's my AI usage?”, “open clipboard”, “open shortcuts settings”.
+- **Timers, notes and to-dos:** “start a timer for 10 minutes”, “start a stopwatch”, “cancel the timer”, “keep a
+  note of call the bank tomorrow”, “add buy milk to my to-dos”.
+- **Coffee:** “enable coffee”, “keep my Mac awake for 2 hours”, “let my Mac sleep”.
+- **Capture:** a screenshot of an area, a window or the full screen (or copied), record an area or the full screen,
+  “stop recording”, “copy text from the screen”, “pick a colour”.
+- **Windows:** “put this window on the left”, “make this window fill the screen”, “put Safari on the left and Notes
+  on the right”, “split Safari and Notes”, “arrange all windows”, “put this window back”.
+- **Controls:** “mute the mic”, “pause the music”, “next song”, “pin the island”, “run shortcut Morning Routine”.
+- **Settings by voice:** “turn on coffee by default”, “set the text clipboard limit to 30”, “how full is my
+  clipboard?”. Lowering a clipboard limit deletes the oldest items of that kind, so Hoverbird asks first.
+- **Several at once:** “start a 25 minute timer and turn on coffee”, “pause the music, then show notifications”.
+- **Anything else:** “how are you?”, “what's playing?”, “how long is left on my timer?”, “write a polite reply
+  saying I'm running late”, “what's 15% of 2,400?”, “who wrote Hamlet?”. The answer appears in the island as it's
+  written, with where it came from and a Copy button. Hoverbird remembers the last few questions for five minutes,
+  so “and tomorrow?” works.
+- **Answers, in the island:** “what did I miss?” (your notifications, most important first: codes, money and calls
+  before offers), “latest email”, “latest WhatsApp messages”, “how's my Mac?” (CPU, memory and temperature, and
+  what's using them), “what's on?” (Coffee, the voice key, the microphone, the pinned island, and which keyboard
+  shortcuts are set).
+
+Email and messages come from the notifications Hoverbird already shows (Mail, Gmail in your browser, Slack,
+WhatsApp, Messages and any other app), so *Settings › iPhone & Notifications* needs to be on. With **AI in
+Notifications** on, questions about your notifications and messages go there: “what did I miss?”, “summarize
+the unread ones”, “mark all as read”, “read my WhatsApp messages one by one”, “delete the offers”. The
+Notifications tab opens with the result.
+
+How it understands you: Hoverbird's own rules know most requests and act instantly. Anything else goes to Apple's
+on-device model (with *Use AI in Hoverbird* on), which works out whether you want Hoverbird to do something,
+want to chat, or are asking a question of fact. Things to do are picked only from what Hoverbird can really do,
+and if the model's guess would change something, Hoverbird asks “Did you mean…?” first: click Do it, or just say
+“yes” or “no”. Chat is answered on your Mac. Questions of fact go to **Apple Intelligence's larger model on
+Apple's Private Cloud Compute** once you've set it up: say or type “set up Apple's cloud model” (or “create the
+Apple shortcut”), or use *Settings › AI & Voice › Apple's cloud model › Set Up…*. Hoverbird makes a tiny shortcut,
+“Hoverbird Ask”, and hands it to Shortcuts, where macOS asks you once to Add Shortcut (no app can add a shortcut
+without that); a pill in the island says when it's ready. “Is Apple's cloud model set up?” and “turn off Apple's
+cloud model” work too. (Apple doesn't let apps hand a question to Siri itself; this is the way in it offers.) Without it, those questions are answered on
+your Mac, with a note saying so. Neither model browses the web, so live news, scores and prices aren't known.
+Answers are shown, never spoken. Turn Ask Hoverbird, its voice key, the tap or the Home field off in
+*Settings › AI & Voice*.
+
 ### Smart Actions
 
 Do something useful with text you copied or picked on screen, right in the island:

@@ -22,6 +22,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   certain people) with Undo; show the read ones, the OTPs or the offers; count them; open one; delete one at once
   or several after you confirm. The ✨ inside a notification is about that one only: summarize, explain, read
   aloud, mark, open or delete it, or ask anything about it (“is it important?”).
+- **Ask Hoverbird answers anything:** chat and everyday questions are answered in the island as they're written, by
+  Apple's on-device model; questions of fact can go to Apple Intelligence on Private Cloud Compute after a one-click
+  setup (only the question is sent). It understands several requests at once (“start a timer and turn on coffee”),
+  takes a spoken “yes” or “no” to “Did you mean…?”, remembers the last few questions, and can now turn Awake on by
+  default and set clipboard limits. Type in the **Ask field at the bottom of Home**, right in the island (no box
+  or window opens; Home grows a little for it, so the player doesn't move). Say “set up Apple's cloud model” (or
+  “create the Apple shortcut”) and Hoverbird makes its shortcut for you; macOS asks once to add it.
+- **Ask Hoverbird:** hold **Right Option**, say what you want and let go, or tap it
+  and type in the Ask field at the bottom of Home (Ask lives in Home; answers show there). Timers, notes, to-dos and Coffee; screenshots and recordings; windows (“put Safari on the left
+  and Notes on the right”); the mic and music; any section or settings page. And answers in the island: what you
+  missed (most important first), your latest email or messages, how your Mac is doing and what's switched on.
+  Understood on this Mac and silent, and it asks before acting on a guess. Press Right Option twice to keep
+  listening hands-free.
 
 ### Fixed
 

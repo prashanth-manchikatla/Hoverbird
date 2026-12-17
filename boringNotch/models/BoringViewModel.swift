@@ -206,11 +206,20 @@ class BoringViewModel: NSObject, ObservableObject {
             // Hoverbird: an app's open menu would keep the pointer and draw over the island.
             OtherAppMenuCloser.islandOpened(screenUUID: screenUUID)
         }
-        self.notchSize = openNotchSize
+        // Hoverbird: Home is taller while its Ask field shows (openIslandSize).
+        self.notchSize = openIslandSize(for: coordinator.currentView)
         self.notchState = .open
         
         // Force music information update when notch is opened
         MusicManager.shared.forceUpdate()
+    }
+
+    /// Hoverbird: the open island follows its section's size (Home is taller with the Ask field), animated.
+    func refreshOpenSize() {
+        guard notchState == .open else { return }
+        let size = openIslandSize(for: coordinator.currentView)
+        guard size != notchSize else { return }
+        withAnimation(.smooth(duration: 0.3)) { notchSize = size }
     }
 
     /// `force`: close even while a share picker is open (Hoverbird: when the Mac locks).
