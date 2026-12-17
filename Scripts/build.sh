@@ -21,7 +21,7 @@ APP_NAME="Hoverbird"
 BUNDLE_ID="app.hoverbird.mac"
 # CFBundleShortVersionString takes numbers only. A release build also keeps the full version
 # (1.0.0-beta.2) in HBReleaseVersion, for Settings › About and the update check; local builds
-# say "dev" there.
+# say "dev" there, and their number is the newest release they contain (see below).
 RELEASE_VERSION="${HB_VERSION:-}"
 # The same rule as the release workflow's tag check (semantic version, optional pre-release part).
 VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
@@ -32,7 +32,19 @@ if [[ -n "$RELEASE_VERSION" ]]; then
   fi
   VERSION="${RELEASE_VERSION%%-*}"
 else
+  # A build of your own: the newest Hoverbird release its commit contains (v1.2.0 → 1.2.0), so Finder
+  # and Settings › About show the real version. A release is a final version tag signed with a key in
+  # .github/allowed_signers — the history also holds boring.notch's own tags (v2.7.3…), which aren't
+  # Hoverbird versions. 1.0.0 only without release tags (a shallow CI checkout). The update check
+  # doesn't use this number for a build of your own: it compares HBSourceCommit.
   VERSION="1.0.0"
+  while IFS= read -r tag; do
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+    if git -c gpg.ssh.allowedSignersFile="$ROOT/.github/allowed_signers" verify-tag "$tag" >/dev/null 2>&1; then
+      VERSION="${tag#v}"
+      break
+    fi
+  done < <(git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null || true)
   RELEASE_VERSION="dev"
 fi
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
