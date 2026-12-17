@@ -326,6 +326,79 @@ let notificationAITests = TestSuite("NotificationAI", [
         expectEqual(store.opened.count, 1)
         expect(store.notes.first { $0.appName == "WhatsApp" }?.isRead == true)
     },
+
+    // MARK: Inside one notification (the ✨ on an open message)
+
+    test("'all', 'them' and plurals reach wider; 'this' and 'it' don't") {
+        expect(!parse("summarize").wide)
+        expect(!parse("summarize this").wide)
+        expect(!parse("summarize this message").wide)
+        expect(!parse("what does it want?").wide)
+        expect(!parse("mark this as read").wide)
+        expect(parse("summarize all").wide)
+        expect(parse("summarize these messages").wide)
+        expect(parse("read them one by one").wide)
+        expect(parse("mark all as read").wide)
+        expect(parse("is this important?").aboutThis)
+        expect(!parse("what should I look at first").aboutThis)
+    },
+    test("what stays about the notification the ✨ was opened from") {
+        for text in ["summarize", "summarize this", "summarize this message", "explain", "delete it", "mark as read",
+                     "read this aloud", "open it", "is this important?", "is it a scam?"] {
+            expect(NotificationIntent.staysInScope(parse(text)), text)
+        }
+        expectEqual(parse("is it a scam?").verb, .ask)
+        for text in ["summarize all", "summarize messages from Asha", "read the last one", "what should I look at first",
+                     "how many unread", "mark all as read", "read them one by one", "delete the offers"] {
+            expect(!NotificationIntent.staysInScope(parse(text)), text)
+        }
+    },
+    test("inside a notification, Summarize is about that one; 'summarize all' is about all") {
+        let (assistant, store) = assistantWithSamples()
+        let slack = store.notes.first { $0.appName == "Slack" }!
+        assistant.open(about: slack.id)
+        expectEqual(assistant.scoped?.id, slack.id)
+        assistant.handle(text: "summarize this")
+        expectEqual(assistant.ids, [slack.id])
+        expectEqual(assistant.heading, "Summary · Slack · Ben")
+        assistant.back()
+        expectEqual(assistant.scoped?.id, slack.id) // Back keeps it about that one
+        assistant.handle(text: "summarize")
+        expectEqual(assistant.ids, [slack.id])
+        assistant.back()
+        assistant.handle(text: "summarize all")
+        expectEqual(assistant.ids.count, store.notes.count)
+        assistant.close()
+        expect(assistant.scoped == nil)
+    },
+    test("inside a notification, marking, deleting and 'is this important?' touch only that one") {
+        let (assistant, store) = assistantWithSamples()
+        let bank = store.notes.first { $0.appName == "Bank" }!
+        assistant.open(about: bank.id)
+        assistant.handle(text: "mark as read")
+        expectEqual(store.notes.filter(\.isRead).map(\.appName).sorted(), ["Amazon", "Bank", "Shop"])
+        assistant.handle(text: "is this important?")
+        expectEqual(assistant.output, "Important — it's about money.")
+        assistant.handle(text: "delete")
+        expectEqual(store.notes.count, 5)
+        expect(!store.notes.contains { $0.id == bank.id })
+        assistant.close()
+    },
+    test("All notifications leaves the one it was opened from") {
+        let (assistant, store) = assistantWithSamples()
+        let slack = store.notes.first { $0.appName == "Slack" }!
+        assistant.open(about: slack.id)
+        assistant.widenScope()
+        expect(assistant.scoped == nil)
+        assistant.handle(text: "summarize")
+        expectEqual(assistant.ids.count, store.notes.count)
+        assistant.close()
+    },
+    test("priority of one notification, in plain words") {
+        expectEqual(NotificationAssistant.priorityAnswer(.init(level: .high, reason: "Code")), "Important — it's a one-time code.")
+        expectEqual(NotificationAssistant.priorityAnswer(.init(level: .normal, reason: "Delivery")), "Not urgent — it's a delivery update.")
+        expectEqual(NotificationAssistant.priorityAnswer(.init(level: .low, reason: "Offer")), "Low priority — it looks like an offer or an ad.")
+    },
     test("with no notifications it says so") {
         let assistant = NotificationAssistant.shared
         assistant.store = SampleNotificationStore([])

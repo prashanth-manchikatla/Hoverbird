@@ -188,8 +188,12 @@ anything about your notifications, and it happens at once:
 - **Open** one, or ask anything else (“is anyone waiting for a reply from me?”).
 
 Choosing, showing, marking and deleting work instantly, by rules; summaries, explanations and answers use Apple's
-on-device model. The ✨ on an open notification asks about that one (“explain this”, “delete it”). Turn it off in
-*Settings › AI & Voice › Notifications*.
+on-device model.
+
+**Inside a notification**, the ✨ is about that one only: **Summarize this**, **Explain**, **Read aloud**, **Mark
+read**, **Open** in its app and **Delete**, and anything you say or type about it (“what does it want?”, “is it
+important?”, “delete it”). Say “all”, someone's name or a kind (“the offers”) to reach the other notifications, or
+tap **All notifications** for the whole list's choices. Turn it off in *Settings › AI & Voice › Notifications*.
 
 ## AI Usage
 
