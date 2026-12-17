@@ -5,6 +5,8 @@
 //  Inside the Notifications card while the ✨ is open:
 //   ‹ ✨ What do you want to do?  “summarize Alex”                    [🎙 Say] [⌨ Type] [×]
 //   [Summarize all] [Important first] [Read one by one] [Unread] [Mark all read] [Clear all]
+//   Opened from inside a notification, it's about that one:
+//   [Summarize this] [Explain] [Read aloud] [Mark read] [Open in Slack] [Delete] [All notifications]
 //   then the answer, a list, one notification at a time, "Delete 5?", or "Marked 3 as read · Undo".
 //
 
@@ -59,7 +61,9 @@ struct NotificationAssistantView: View {
 
     private var title: String {
         switch assistant.phase {
-        case .choosing, .listening: return "What do you want to do?"
+        case .choosing, .listening:
+            if let note = assistant.scoped { return "What about this \(note.appName) notification?" }
+            return "What do you want to do?"
         default: return assistant.heading.isEmpty ? "Notifications AI" : assistant.heading
         }
     }
@@ -107,7 +111,51 @@ struct NotificationAssistantView: View {
         }
     }
 
+    @ViewBuilder
     private var choosing: some View {
+        if let note = assistant.scoped {
+            scopedChoosing(note)
+        } else {
+            allChoosing
+        }
+    }
+
+    /// Opened from inside a notification: everything here is about that one.
+    private func scopedChoosing(_ note: MirroredNotification) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    SmartChip(title: "Summarize this", symbol: "text.redaction", id: "nai.summarizeThis") { assistant.handle(text: "summarize this") }
+                    SmartChip(title: "Explain", symbol: "questionmark.bubble", id: "nai.explainThis") { assistant.handle(text: "explain this") }
+                    SmartChip(title: "Read aloud", symbol: "speaker.wave.2", id: "nai.readThis") { assistant.handle(text: "read this aloud") }
+                    if note.isRead {
+                        SmartChip(title: "Mark unread", symbol: "envelope.badge", id: "nai.markThis") { assistant.handle(text: "mark this as unread") }
+                    } else {
+                        SmartChip(title: "Mark read", symbol: "envelope.open", id: "nai.markThis") { assistant.handle(text: "mark this as read") }
+                    }
+                    SmartChip(title: "Open in \(note.appName)", symbol: "arrow.up.forward.app", id: "nai.openThis") { assistant.handle(text: "open this") }
+                    SmartChip(title: "Delete", symbol: "trash", id: "nai.deleteThis") { assistant.handle(text: "delete this") }
+                    SmartChip(title: "All notifications", symbol: "tray.full", id: "nai.widen") {
+                        withAnimation(.snappy) { assistant.widenScope() }
+                    }
+                }
+                .padding(.horizontal, 1)
+            }
+            .frame(height: 22)
+            // Which one this is about.
+            Text(note.title.isEmpty || note.title == note.appName ? note.body : "\(note.title): \(note.body)")
+                .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .accessibilityIdentifier("nai.scope")
+            Text("Or say or type anything about it: “what does it want?”, “is it important?”, “mark it read”, “delete it”. Say “all” for every notification.")
+                .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.6))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("nai.hint")
+        }
+    }
+
+    private var allChoosing: some View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {

@@ -20,7 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Summarize everything, the unread or important ones, or someone's messages; rank them by importance; read them one
   by one (or the first, last or middle one) and read aloud; explain one; mark read or unread (all, some, or from
   certain people) with Undo; show the read ones, the OTPs or the offers; count them; open one; delete one at once
-  or several after you confirm.
+  or several after you confirm. The ✨ inside a notification is about that one only: summarize, explain, read
+  aloud, mark, open or delete it, or ask anything about it (“is it important?”).
 - **Ask Hoverbird answers anything:** chat and everyday questions are answered in the island as they're written, by
   Apple's on-device model; questions of fact can go to Apple Intelligence on Private Cloud Compute after a one-click
   setup (only the question is sent). It understands several requests at once (“start a timer and turn on coffee”),

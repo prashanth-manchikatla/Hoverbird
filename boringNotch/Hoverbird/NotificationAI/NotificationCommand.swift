@@ -115,6 +115,11 @@ struct NotificationCommand: Equatable {
     var aloud = false
     /// For `.ask`: the question as said.
     var question: String = ""
+    /// It reaches past one notification ("all", "them", "these messages", "one by one"), so it leaves the
+    /// notification the ✨ was opened from.
+    var wide = false
+    /// It points at one notification ("is this important?", "how urgent is it").
+    var aboutThis = false
 }
 
 enum NotificationIntent {
@@ -128,6 +133,9 @@ enum NotificationIntent {
         func has(_ phrase: String) -> Bool { contains(text, word: phrase) }
         func any(_ phrases: [String]) -> Bool { phrases.contains(where: has) }
         let aloud = any(["aloud", "out loud", "speak it", "say it"])
+        let wide = any(["all", "everything", "every", "them", "these", "those", "other", "others", "rest", "notifications",
+                        "messages", "alerts", "emails", "mails", "texts", "one by one", "one at a time", "each"])
+        let aboutThis = any(["this", "it", "this one", "that one"])
 
         // Moving through the one-by-one reader.
         let bare = words.filter { !["please", "ok", "okay", "now", "the", "one", "message", "notification", "aloud"].contains($0) }
@@ -188,7 +196,7 @@ enum NotificationIntent {
             // Just a name or "the last one": show it.
             verb = .show
         } else {
-            return NotificationCommand(verb: .ask, aloud: aloud, question: said)
+            return NotificationCommand(verb: .ask, aloud: aloud, question: said, wide: wide, aboutThis: aboutThis)
         }
 
         // Nothing named: explain/open/delete mean the one you're looking at ("delete all" means all).
@@ -200,7 +208,20 @@ enum NotificationIntent {
             }
         }
         let oneByOne = verb == .show && (readIsVerb || any(["one by one", "one at a time", "go through", "walk me through", "each"]))
-        return NotificationCommand(verb: verb, pick: pick, oneByOne: oneByOne, aloud: aloud)
+        return NotificationCommand(verb: verb, pick: pick, oneByOne: oneByOne, aloud: aloud, wide: wide, aboutThis: aboutThis)
+    }
+
+    /// Opened from inside a notification, does this stay about that one? Yes unless it names others
+    /// (someone, a kind, unread…), a place in the list, or reaches wider ("all", "them"). Ranking is about
+    /// the whole list unless it points at this one ("is this important?"); counting always is.
+    static func staysInScope(_ command: NotificationCommand) -> Bool {
+        guard !command.wide, command.pick.filters.isEmpty else { return false }
+        if let position = command.pick.position, position != .current { return false }
+        switch command.verb {
+        case .summarize, .explain, .show, .markRead, .markUnread, .delete, .open, .ask: return true
+        case .prioritize: return command.aboutThis
+        case .count, .next, .previous: return false
+        }
     }
 
     /// True when the request is about notifications or messages (for Ask Hoverbird's router).
