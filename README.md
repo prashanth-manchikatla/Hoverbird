@@ -74,7 +74,7 @@ Switch to another app or swipe to another Space and the film keeps playing in a 
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/ai-usage.png" alt="AI Usage tab in the island">
+<img src="docs/assets/screenshots/ai-usage.png" alt="AI Usage tab in the island: Claude's limits, sessions by name at work, today's and this week's tokens">
 
 </td>
 <td width="50%" valign="top">
@@ -100,7 +100,7 @@ Snap the front window into halves, thirds, quarters and more — from the island
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/notifications.png" alt="Notifications in the island">
+<img src="docs/assets/screenshots/notifications.png" alt="Notifications in the island, with ✨ Ask AI">
 
 </td>
 <td width="50%" valign="top">
@@ -171,14 +171,14 @@ Screenshots and screen recordings, plus **Copy Text** from anything on screen (o
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/capture.png" alt="Capture tab with screen tools">
+<img src="docs/assets/screenshots/capture.png" alt="Capture tab: screenshots, recordings, Copy Text, Scan QR, Pick Color and Ask about Screen">
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/assets/screenshots/clipboard.png" alt="Clipboard history in the island">
+<img src="docs/assets/screenshots/clipboard.png" alt="Clipboard history in the island, with the note that shows when Links are full">
 
 </td>
 <td width="50%" valign="top">
@@ -222,7 +222,7 @@ Tap ✨ on a Clipboard card, pick an area of the screen (⌃⌥S), or hold ⌃�
 **And more:** ☕️ Awake (keep the Mac up, even with the lid closed — or on every time Hoverbird starts) · 📅 meeting alerts with a Join button, a calendar and weather · 🔊 volume and brightness in the notch · 🎧 AirPods and accessory batteries · 🗂 Shelf with AirDrop · ⚡️ your Shortcuts · ⬇️ download and drive alerts · 🎙 one-key microphone mute · 🔒 lock in one click.
 
 <p align="center">
-  <img src="docs/assets/screenshots/ai-window.png" alt="The AI Usage window: limits, charts, tasks and sessions" width="88%">
+  <img src="docs/assets/screenshots/ai-window.png" alt="The AI Usage window: limits, charts and every session by name" width="88%">
   <br><sub>The AI Usage window: limits with pace, 30-day history, and tables for tasks, sessions, models, projects and every call — all exportable to CSV.</sub>
 </p>
 
