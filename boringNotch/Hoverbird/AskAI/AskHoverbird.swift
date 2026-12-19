@@ -567,7 +567,12 @@ final class AskHoverbird: ObservableObject {
     /// Everything the word rules don't know: the on-device model decides what it is.
     private func think(_ said: String, request mine: Int) async {
         guard AskBrain.isAvailable else {
-            show(notUnderstood(said), heard: said)
+            // A question still gets Apple Intelligence's answer: its cloud model, when that's set up.
+            if AskBrain.isInfoRequest(said), Defaults[.askCloudEnabled] {
+                await lookup(said, note: "", history: recentTurns(), request: mine)
+            } else {
+                show(notUnderstood(said), heard: said)
+            }
             return
         }
         showThinking(said, note: "Thinking…")
@@ -581,6 +586,9 @@ final class AskHoverbird: ObservableObject {
         case .failure(let error):
             if let partial = currentReplyText, !partial.isEmpty {
                 finishReply(said, partial, source: .mac, caveat: "The answer was cut short.", local: true)
+            } else if AskBrain.isInfoRequest(said) {
+                // The model on this Mac couldn't decide in time: a question goes to Apple Intelligence anyway.
+                await lookup(said, note: note, history: history, request: mine)
             } else if error is CancellationError {
                 show(.problem("Hoverbird's AI took too long", "Try again in a moment, or ask in fewer words."), heard: said)
             } else {
@@ -594,7 +602,9 @@ final class AskHoverbird: ObservableObject {
         case .act?:
             // An app the model made up ("open fooapp") isn't offered.
             let commands = AskBrain.commands(fromLines: thought.lines).filter(Self.appKnown)
-            if commands.isEmpty {
+            if commands.isEmpty, AskBrain.isInfoRequest(said) {
+                await lookup(said, note: note, history: history, request: mine)
+            } else if commands.isEmpty {
                 show(notUnderstood(said), heard: said)
             } else if commands.contains(where: \.changesSomething) {
                 askFirst(commands, heard: said)
@@ -604,7 +614,10 @@ final class AskHoverbird: ObservableObject {
         case .chat?:
             let answer = AskCloud.tidy(thought.answer)
             if answer.isEmpty {
-                await answerHere(said, note: note, history: history, caveat: nil, request: mine)
+                await answerHere(said, note: note, history: history, caveat: nil, request: mine, cloudNext: true)
+            } else if AskBrain.isInfoRequest(said), AskBrain.isNonAnswer(answer) {
+                // "I can't look that up" / "I don't know": Apple's cloud model answers the question instead.
+                await lookup(said, note: note, history: history, request: mine)
             } else if AskBrain.repeatsEarlier(answer, question: said, history: history) {
                 // The model gave an earlier answer again: it's asked once more, without the conversation.
                 await answerHere(said, note: note, history: [], caveat: nil, request: mine)
@@ -612,6 +625,9 @@ final class AskHoverbird: ObservableObject {
                 finishReply(said, answer, source: .mac, caveat: nil, local: true)
             }
         case .lookup?:
+            await lookup(said, note: note, history: history, request: mine)
+        case .cannot? where AskBrain.isInfoRequest(said), nil where AskBrain.isInfoRequest(said):
+            // A question is never "can't do": Apple Intelligence answers it.
             await lookup(said, note: note, history: history, request: mine)
         case .cannot?:
             show(cantDo(said, why: AskCloud.tidy(thought.answer)), heard: said)
@@ -624,6 +640,7 @@ final class AskHoverbird: ObservableObject {
     /// written. Gives up after AskBrain.timeout (later once an answer is coming in).
     private func brainThought(_ said: String, note: String, history: [AskTurn], request mine: Int) async -> Result<AskBrainThought, Error> {
         let stream = AskBrain.think(said, note: note, history: history)
+        let question = AskBrain.isInfoRequest(said)
         let work = Task { @MainActor [weak self] () -> Result<AskBrainThought, Error> in
             var last = AskBrainThought()
             do {
@@ -632,8 +649,10 @@ final class AskHoverbird: ObservableObject {
                     last = thought
                     if thought.kind == .chat {
                         let text = AskCloud.tidy(thought.answer)
-                        // Not shown while it's word for word an earlier answer (it may be a repeat).
-                        if !text.isEmpty, !AskBrain.mayRepeatEarlier(text, question: said, history: history) {
+                        // Not shown while it's word for word an earlier answer (it may be a repeat), or while a
+                        // question's answer says it can't (Apple's cloud model is asked next).
+                        if !text.isEmpty, !AskBrain.mayRepeatEarlier(text, question: said, history: history),
+                           !(question && AskBrain.isNonAnswer(text)) {
                             self.showReply(question: said, text: text, source: .mac, streaming: true)
                         }
                     }
@@ -662,7 +681,8 @@ final class AskHoverbird: ObservableObject {
     }
 
     /// A question of fact: Apple Intelligence's cloud model when it's set up (only the question and earlier
-    /// cloud questions go), else the model on this Mac, with a note saying so.
+    /// cloud questions go; a failed run is tried once more), else Apple Intelligence on this Mac, with a
+    /// short note saying so. The cloud's own error text is never shown.
     private func lookup(_ question: String, note: String, history: [AskTurn], request mine: Int) async {
         let cloud = AskCloud.shared
         if Defaults[.askCloudEnabled], cloud.setup == .unknown {
@@ -670,7 +690,9 @@ final class AskHoverbird: ObservableObject {
             guard mine == request else { return }
         }
         var caveat: String?
+        var cloudTried = false
         if cloud.isReady {
+            cloudTried = true
             showThinking(question, note: "Asking Apple Intelligence…")
             do {
                 let answer = try await cloud.ask(AskCloud.prompt(question: question, history: history, date: Date()))
@@ -679,16 +701,38 @@ final class AskHoverbird: ObservableObject {
                 return
             } catch {
                 guard mine == request else { return }
-                caveat = "Apple's cloud model didn't answer (\(Self.message(for: error))), so this answer is from the model on this Mac."
+                caveat = Self.cloudFallbackNote(for: error)
             }
         } else if Defaults[.askCloudEnabled] {
-            caveat = "Answered on this Mac. For questions like this, set up Apple's cloud model in Settings › AI & Voice."
+            caveat = "Answered by Apple Intelligence on this Mac. For questions like this, set up Apple's cloud model in Settings › AI & Voice."
+        }
+        guard AskBrain.isAvailable else {
+            show(.problem("Apple Intelligence couldn't answer", cloudTried
+                ? "Apple's cloud model didn't answer, and Apple's model on this Mac isn't ready. Try again in a moment."
+                : "Apple's model on this Mac isn't ready, and Apple's cloud model is off or not set up (Settings › AI & Voice)."),
+                 heard: question)
+            return
         }
         await answerHere(question, note: note, history: history, caveat: caveat, request: mine)
     }
 
+    /// The note under an answer from this Mac when Apple's cloud model didn't answer.
+    nonisolated static func cloudFallbackNote(for error: Error) -> String {
+        switch (error as? AskCloudError)?.kind {
+        case .missing?:
+            return "The “\(AskCloud.shortcutName)” shortcut is missing (Settings › AI & Voice › Set Up…), so Apple Intelligence on this Mac answered."
+        case .timedOut?:
+            return "Apple's cloud model was slow, so Apple Intelligence on this Mac answered."
+        default:
+            return "Apple's cloud model didn't answer this time, so Apple Intelligence on this Mac answered."
+        }
+    }
+
     /// An answer written by the on-device model, shown as it's written.
-    private func answerHere(_ question: String, note: String, history: [AskTurn], caveat: String?, request mine: Int) async {
+    /// `cloudNext`: a question the model here fails on goes to Apple's cloud model (not when the cloud was
+    /// already asked).
+    private func answerHere(_ question: String, note: String, history: [AskTurn], caveat: String?, request mine: Int,
+                            cloudNext: Bool = false) async {
         showThinking(question, note: "Thinking…")
         let prompt = AskBrain.answerPrompt(question: question, note: note, history: history)
         let stream = HoverbirdAI.shared.stream(prompt, instructions: AskBrain.answerInstructions, purpose: .general,
@@ -721,9 +765,13 @@ final class AskHoverbird: ObservableObject {
         switch result {
         case .success(let text) where !history.isEmpty && AskBrain.repeatsEarlier(AskCloud.tidy(text), question: question, history: history):
             // An earlier answer again: once more, without the conversation.
-            await answerHere(question, note: note, history: [], caveat: caveat, request: mine)
+            await answerHere(question, note: note, history: [], caveat: caveat, request: mine, cloudNext: cloudNext)
+        case .success(let text) where cloudNext && AskBrain.isInfoRequest(question) && AskBrain.isNonAnswer(AskCloud.tidy(text)):
+            await lookup(question, note: note, history: history, request: mine)
         case .success(let text) where !AskCloud.tidy(text).isEmpty:
             finishReply(question, AskCloud.tidy(text), source: .mac, caveat: caveat, local: true)
+        case .failure where cloudNext && AskBrain.isInfoRequest(question) && (currentReplyText ?? "").isEmpty:
+            await lookup(question, note: note, history: history, request: mine)
         case .failure(let error) where !(error is CancellationError) && (currentReplyText ?? "").isEmpty:
             show(.problem("Hoverbird's AI couldn't answer", Self.message(for: error)), heard: question)
         default:

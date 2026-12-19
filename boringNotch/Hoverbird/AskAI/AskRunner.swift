@@ -60,7 +60,7 @@ enum AskReplySource: Equatable, Sendable {
     /// Apple Intelligence's bigger model on Private Cloud Compute (AskCloud).
     case cloud
 
-    var label: String { self == .mac ? "On this Mac" : "Apple Intelligence · Private Cloud Compute" }
+    var label: String { self == .mac ? "Apple Intelligence · On this Mac" : "Apple Intelligence · Private Cloud Compute" }
     var symbol: String { self == .mac ? "laptopcomputer" : "icloud" }
 }
 
