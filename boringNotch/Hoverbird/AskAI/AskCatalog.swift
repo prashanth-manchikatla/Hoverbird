@@ -49,6 +49,15 @@ enum AskCatalog {
         AskExample(phrase: "Split Safari and Notes", symbol: "rectangle.split.2x1", keywords: ["side by side", "arrange"]),
         AskExample(phrase: "Arrange all windows", symbol: "square.grid.2x2", keywords: ["tile", "grid", "organize"]),
         AskExample(phrase: "Put this window back", symbol: "arrow.uturn.backward", keywords: ["restore", "undo"]),
+        AskExample(phrase: "Split screen", symbol: "rectangle.split.2x1", keywords: ["side by side", "full screen", "tile"]),
+        AskExample(phrase: "Put Xcode next to Safari", symbol: "rectangle.split.2x1", keywords: ["split", "side by side", "beside"]),
+        AskExample(phrase: "Open Safari", symbol: "app.badge", keywords: ["launch", "app", "start", "run"]),
+        AskExample(phrase: "Quit Calculator", symbol: "xmark.app", keywords: ["close", "app", "exit"]),
+        AskExample(phrase: "Switch to Xcode", symbol: "macwindow.on.rectangle", keywords: ["go", "app", "show", "front"]),
+        AskExample(phrase: "Next full-screen app", symbol: "arrow.right.square", keywords: ["space", "desktop", "switch", "mission control"]),
+        AskExample(phrase: "Take a picture", symbol: "camera", keywords: ["photo", "selfie", "camera", "webcam"]),
+        AskExample(phrase: "Record a 10 second video", symbol: "video", keywords: ["camera", "webcam", "selfie", "clip"]),
+        AskExample(phrase: "Turn on the camera mirror", symbol: "web.camera", keywords: ["webcam", "face", "preview"]),
         AskExample(phrase: "What's my AI usage?", symbol: "sparkle", keywords: ["claude", "codex", "limits", "tokens"]),
         AskExample(phrase: "What's on?", symbol: "switch.2", keywords: ["enabled", "disabled", "features", "status"]),
         AskExample(phrase: "Which keyboard shortcuts are set?", symbol: "keyboard", keywords: ["hotkeys", "enabled"]),
@@ -65,6 +74,7 @@ enum AskCatalog {
         AskExample(phrase: "Open shortcuts settings", symbol: "gearshape", keywords: ["preferences", "keyboard"]),
         AskExample(phrase: "Set up Apple's cloud model", symbol: "icloud.and.arrow.down",
                    keywords: ["apple intelligence", "siri", "shortcut", "cloud", "private", "pcc", "create"]),
+        AskExample(phrase: "Report that", symbol: "paperplane", keywords: ["feedback", "bug", "developer", "send", "can't"]),
     ]
 
     /// Shown when the island didn't understand, and in the empty Ask field.
@@ -91,6 +101,13 @@ enum AskCatalog {
         return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
+    private static let littleWords: Set<String> = [
+        "the", "and", "for", "you", "can", "with", "this", "that", "what", "whats", "are", "was", "how", "from",
+        "please", "about", "into", "its", "have", "has", "will", "would", "could", "should", "some", "any", "our",
+        "their", "them", "then", "than", "there", "here", "who", "why", "when", "where", "which", "does", "did", "not",
+        "but", "hey", "all", "out", "too", "very", "just", "your", "yours", "mine", "let", "get",
+    ]
+
     private static func words(_ text: String) -> [String] {
         AskWords.clean(text, lowercase: true).split(separator: " ").map(String.init)
     }
@@ -99,8 +116,8 @@ enum AskCatalog {
     static func suggestions(for text: String, limit: Int = 3) -> [AskCommand] {
         var found = matches(text, limit: limit)
         if found.isEmpty {
-            // Loosen: any one word in common.
-            let words = Set(Self.words(text).filter { $0.count > 2 })
+            // Loosen: any one word in common (not a little word like "the": "frobnicate the zorkmid" isn't about timers).
+            let words = Set(Self.words(text).filter { $0.count > 2 && !Self.littleWords.contains($0) })
             found = examples.filter { example in
                 let all = Self.words(example.phrase + " " + example.keywords.joined(separator: " "))
                 return all.contains(where: words.contains)

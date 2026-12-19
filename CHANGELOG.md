@@ -35,6 +35,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   missed (most important first), your latest email or messages, how your Mac is doing and what's switched on.
   Understood on this Mac and silent, and it asks before acting on a guess. Press Right Option twice to keep
   listening hands-free.
+- **Ask Hoverbird opens, quits and switches apps:** “open Safari”, “launch Xcode”, “open YouTube” (web apps too),
+  “quit Spotify”, “force quit Chrome” and “quit all apps” (those two ask first), “switch to Xcode”. Hoverbird's own
+  sections keep their names (“open notes” is the island's; “open the Notes app” is Apple's).
+- **Split screen and full screen by voice:** “split with Slack”, “put Xcode next to Safari”, “split screen” (the
+  front window beside the next full-screen app), and “next full-screen app” / “previous full-screen app” in
+  Mission Control's order. Apps that aren't open open first; a full-screen window on another Space comes back to
+  this desktop.
+- **The camera by voice:** “take a picture” (the mirror shows in the island, then a 3-second countdown) and “record
+  a 10 second video” (time left in the island, “stop” ends it, 10 minutes at most), with Open and Show in Finder.
+- **“Hoverbird can't do that yet” and Report:** when Hoverbird can't do something, the island says so, offers
+  things it can do, and a **Report** button that sends only that request and Hoverbird's and macOS's versions to
+  the developer, only when you click it. Requests it couldn't do are kept in an owner-only log on the Mac (the last
+  200; *Settings › AI & Voice* clears it). Builds without a report address don't show Report.
 
 ### Fixed
 

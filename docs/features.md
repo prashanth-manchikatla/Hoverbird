@@ -173,6 +173,23 @@ What you can ask:
   “stop recording”, “copy text from the screen”, “pick a colour”.
 - **Windows:** “put this window on the left”, “make this window fill the screen”, “put Safari on the left and Notes
   on the right”, “split Safari and Notes”, “arrange all windows”, “put this window back”.
+- **Apps:** “open Safari”, “launch Xcode”, “open WhatsApp”, “open System Settings”, “open YouTube” (web apps you
+  added to the Dock from Safari count too). “quit Spotify” and “close Safari” quit the app the normal way (if it has
+  unsaved work, the app asks you itself); “force quit Chrome” and “quit all apps” ask first, in the island. “switch
+  to Xcode”, “go to Slack” and “show WhatsApp” bring the app forward, onto its own full-screen Space if it's in
+  full screen. Hoverbird's own sections keep their names: “open notes”, “open calendar” and “open camera” open the
+  island's; say “open the Notes app”, “Apple Notes” or “launch Calendar” for Apple's apps. “close”, “close it” and
+  “stop” still just close the island.
+- **Full screen and split screen:** “next full-screen app” and “previous full-screen app” go through your
+  full-screen apps in Mission Control's order (right after, “next one” works too). “split with Slack” puts the
+  front window and Slack side by side; “put Xcode next to Safari” does the same for two apps; “split screen” puts
+  the front window beside the next full-screen app. An app that isn't open opens first, and a window in full screen
+  on another Space comes out of full screen onto this desktop.
+- **Camera:** “take a picture” or “take a selfie”: the mirror shows in the island, a 3-second countdown, then the
+  photo. “record a 10 second video” or “record a video for 2 minutes”: the time left shows in the island, and
+  “stop” ends it early (“record a video” records until you say stop; 10 minutes at most). Photos and videos go to
+  your capture folder, with Open and Show in Finder in the island. “turn on the camera mirror” and “turn off the
+  camera” work too; “record my screen” is still a screen recording.
 - **Controls:** “mute the mic”, “pause the music”, “next song”, “pin the island”, “run shortcut Morning Routine”.
 - **Settings by voice:** “turn on coffee by default”, “set the text clipboard limit to 30”, “how full is my
   clipboard?”. Lowering a clipboard limit deletes the oldest items of that kind, so Hoverbird asks first.
@@ -205,6 +222,12 @@ cloud model” work too. (Apple doesn't let apps hand a question to Siri itself;
 your Mac, with a note saying so. Neither model browses the web, so live news, scores and prices aren't known.
 Answers are shown, never spoken. Turn Ask Hoverbird, its voice key, the tap or the Home field off in
 *Settings › AI & Voice*.
+
+**Something it can't do yet?** The island says “Hoverbird can't do that yet”, with a few things it can do, and
+**Report**: one click (or “report that”) sends what you asked and Hoverbird's version to Hoverbird's developer, so
+a later version can do it. Nothing is sent unless you click it, and nothing else is sent (see
+[privacy](privacy.md)). Requests it couldn't do are also kept in a small log on your Mac (the last 200); clear it in
+*Settings › AI & Voice › What Hoverbird can't do yet*.
 
 ### Smart Actions
 
@@ -318,6 +341,8 @@ A live view of how much AI you use, read from the logs your tools already keep o
 - Always starts with your **Mac's camera**. When an iPhone is nearby (Continuity Camera), a switch on the
   mirror moves the picture to the iPhone — tagged with its name — until the camera turns off. If the iPhone
   leaves, the mirror falls back to the Mac's camera.
+- Or ask: “take a picture”, “record a 10 second video” (Ask Hoverbird shows the mirror, counts down, and shows
+  the result in the island with Open and Show in Finder).
 
 ## Capture & screen tools
 
@@ -379,6 +404,8 @@ click **Expand**, which opens the larger panel where you left off.
   larger, with live pictures of the windows.
 - **Apps:** every open app; hover to quit one, or **Quit All** (click twice) with Force Quit for apps that wait.
 - Hold the Windows button for quick actions (halves, fill, centre, restore, side by side, quarters, Quit All).
+- Or ask: “split with Slack”, “put Xcode next to Safari”, “split screen”, “next full-screen app”, “quit
+  Spotify” (see Ask Hoverbird).
 
 ## Devices & files
 

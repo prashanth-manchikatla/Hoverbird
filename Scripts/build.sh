@@ -11,6 +11,9 @@
 #   HB_VERSION=1.2.3[-beta.1]  the release version (the release workflow passes the tag's)
 #   HB_SIGNING_DIR / HB_KEYCHAIN  where ./Scripts/setup-signing.sh put the local identity
 #   HB_ALLOW_ADHOC=1           sign ad-hoc if the local identity is set up but can't sign
+#   HB_REPORT_ENDPOINT=https://script.google.com/macros/s/<id>/exec
+#                              where Ask Hoverbird's Report sends (else the report-endpoint file in
+#                              the signing folder; neither: Report isn't offered). Never committed.
 #
 set -euo pipefail
 
@@ -126,13 +129,27 @@ if [[ -f "$KEYCHAIN" && -f "$PASS_FILE" && "$SIGNING_DIR" =~ ^/[A-Za-z0-9\ ._/+@
   RECORDED_SIGNING_DIR="$SIGNING_DIR"
 fi
 
+# Ask Hoverbird's Report: the relay's URL (a Google Apps Script web app) comes from outside the repo,
+# HB_REPORT_ENDPOINT or the untracked report-endpoint file in the signing folder. Only that URL shape
+# is accepted; without one the build doesn't offer Report.
+REPORT_ENDPOINT="${HB_REPORT_ENDPOINT:-}"
+if [[ -z "$REPORT_ENDPOINT" && -f "$SIGNING_DIR/report-endpoint" ]]; then
+  REPORT_ENDPOINT="$(tr -d '[:space:]' < "$SIGNING_DIR/report-endpoint")"
+fi
+REPORT_PATTERN='^https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,}/exec$'
+if [[ -n "$REPORT_ENDPOINT" && ! "$REPORT_ENDPOINT" =~ $REPORT_PATTERN ]]; then
+  echo "The report endpoint isn't an Apps Script web app URL (https://script.google.com/macros/s/<id>/exec): building without Report" >&2
+  REPORT_ENDPOINT=""
+fi
+if [[ -n "$REPORT_ENDPOINT" ]]; then log "Report: on"; else log "Report: off (no report endpoint)"; fi
+
 log "Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BUILD_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" \
   -e "s/__RELEASE__/$RELEASE_VERSION/" -e "s/__COMMIT__/$SOURCE_COMMIT/" -e "s/__DIRTY__/$SOURCE_DIRTY/" \
-  -e "s|__SIGNING_DIR__|$RECORDED_SIGNING_DIR|" \
+  -e "s|__SIGNING_DIR__|$RECORDED_SIGNING_DIR|" -e "s|__REPORT_ENDPOINT__|$REPORT_ENDPOINT|" \
   "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
