@@ -40,6 +40,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **A shortcut that opens the island did nothing while the pointer sat on the very top edge of the screen**,
   exactly where you reach for the island. ⌘⇧V (Clipboard) and ⌃⌥S (Ask about Screen) now open it there too.
+- **Settings › About named the wrong version:** *Release name* said "Hoverbird 1.0" in every release, and a
+  build you made yourself said version 1.0.0 (in Finder too). It now shows the real one — "Hoverbird 1.2.0" —
+  and a build of your own carries the newest release it contains, marked "(your build)".
 
 ## [1.2.0] — 2026-12-17
 
