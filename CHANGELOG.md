@@ -56,6 +56,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Settings › About named the wrong version:** *Release name* said "Hoverbird 1.0" in every release, and a
   build you made yourself said version 1.0.0 (in Finder too). It now shows the real one — "Hoverbird 1.2.0" —
   and a build of your own carries the newest release it contains, marked "(your build)".
+- **Awake stayed off after an update while lid-closed mode was on.** Hoverbird started with a box asking
+  "Let your Mac sleep with the lid closed again?", and *On by default* waited until you answered it (and
+  "Keep It Off" asked again at every start). Now Awake carries on with the lid closed straight away, and the
+  island asks once: **Restore Sleep** (your administrator password) or **Keep It Off**, which is remembered.
 
 ## [1.2.0] — 2026-12-17
 

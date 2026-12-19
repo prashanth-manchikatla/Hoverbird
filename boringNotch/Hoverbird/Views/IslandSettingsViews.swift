@@ -886,7 +886,7 @@ struct AwakeSettings: View {
             } header: {
                 Text("Lid closed")
             } footer: {
-                footnote("Lid-closed mode runs `pmset disablesleep` and asks for your administrator password. It is switched back automatically when Awake ends, when the battery hits the cut-off, and on next launch after a crash. Don't put a running MacBook in a bag.")
+                footnote("Lid-closed mode runs `pmset disablesleep` and asks for your administrator password. It is switched back automatically when Awake ends, when the battery hits the cut-off, and when Hoverbird quits. If Hoverbird starts while it's still off (after a crash or an update), Awake carries on with the lid closed and the island asks once: Restore Sleep or Keep It Off. Don't put a running MacBook in a bag.")
             }
         }
         .formStyle(.grouped)

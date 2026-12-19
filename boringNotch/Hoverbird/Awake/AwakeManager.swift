@@ -32,11 +32,20 @@ final class AwakeManager: ObservableObject {
     /// Last on/off transition; drives the brief pill in the closed island.
     @Published private(set) var lastEvent: Event?
     @Published private(set) var lastEventDate: Date = .distantPast
+    /// The island is asking about lid-close sleep that an earlier run left off (Restore Sleep / Keep It Off).
+    @Published private(set) var lidSleepQuestion = false
 
     private var assertionID: IOPMAssertionID = 0
     private var hasAssertion = false
     private var endTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
+    private var questionHideTask: Task<Void, Never>?
+    /// Awake is on only because Hoverbird started with lid-close sleep still off (not by default, not
+    /// by you): Restore Sleep turns it off again.
+    private var onlyForLidSleep = false
+
+    /// How long the lid-sleep question stays in the island (the pointer on it keeps it).
+    nonisolated static let lidSleepQuestionShownFor: TimeInterval = 60
 
     static let presets: [(label: String, minutes: Int)] = [
         ("15 minutes", 15), ("30 minutes", 30), ("1 hour", 60),
@@ -86,6 +95,7 @@ final class AwakeManager: ObservableObject {
     /// every start: it needs the administrator password, and a start nobody clicked must never ask.
     func start(until date: Date?, lidClosedDefault: Bool = true, message: String? = nil) {
         if let date, date <= Date() { return }
+        onlyForLidSleep = false
         if !hasAssertion { createAssertion() }
         endDate = date
         isActive = true
@@ -98,9 +108,9 @@ final class AwakeManager: ObservableObject {
 
     // MARK: - On by default
 
-    /// Called once at launch (after the lid-sleep recovery): Settings › Awake › "On by default"
-    /// turns Awake on until you turn it off, at every start of Hoverbird, which includes the
-    /// first start after installing a new version.
+    /// Called once at launch (right after the lid-sleep check, which never waits for an answer):
+    /// Settings › Awake › "On by default" turns Awake on until you turn it off, at every start of
+    /// Hoverbird, which includes the first start after installing a new version.
     func startAtLaunchIfWanted() {
         let battery = BatteryStatusViewModel.shared
         guard Self.shouldStartAtLaunch(onByDefault: Defaults[.awakeOnByDefault], alreadyActive: isActive,
@@ -119,12 +129,18 @@ final class AwakeManager: ObservableObject {
     nonisolated static func shouldStartAtLaunch(onByDefault: Bool, alreadyActive: Bool, pluggedIn: Bool,
                                                 batteryLevel: Float, cutoff: Int) -> Bool {
         guard onByDefault, !alreadyActive else { return false }
-        if !pluggedIn, cutoff > 0, batteryLevel > 0, batteryLevel <= Float(cutoff) { return false }
-        return true
+        return !batteryTooLow(pluggedIn: pluggedIn, batteryLevel: batteryLevel, cutoff: cutoff)
+    }
+
+    /// On a battery at or below the "Stop on battery at" cut-off (0 = never stops; a level of 0 hasn't
+    /// been read yet and doesn't count).
+    nonisolated static func batteryTooLow(pluggedIn: Bool, batteryLevel: Float, cutoff: Int) -> Bool {
+        !pluggedIn && cutoff > 0 && batteryLevel > 0 && batteryLevel <= Float(cutoff)
     }
 
     func stop(reason: String = "Your Mac can sleep again") {
         guard isActive else { return }
+        onlyForLidSleep = false
         endTimer?.invalidate()
         endTimer = nil
         releaseAssertion()
@@ -168,31 +184,116 @@ final class AwakeManager: ObservableObject {
         let ok = await Self.runPrivileged(enabled ? .keepAwakeWithLidClosed : .sleepWithLidClosed)
         if ok {
             lidClosedMode = enabled
-            Defaults[.awakeLidSleepDisabledByUs] = enabled
+            if enabled { Defaults[.awakeLidSleepDisabledByUs] = true } else { lidSleepIsBack() }
+            dismissLidSleepQuestion()
             if enabled && !isActive { start(minutes: nil) }
         }
     }
 
-    /// Called at launch: if a previous run left lid-sleep disabled, offer to restore it.
+    // MARK: - Lid-close sleep left off by an earlier run
+
+    /// What a start of Hoverbird does when an earlier run may have left lid-close sleep off (you'd
+    /// turned lid-closed mode on, and Hoverbird quit, was updated or crashed before switching it back).
+    enum LidSleepAtLaunch: Equatable {
+        /// Hoverbird didn't turn lid-close sleep off: nothing to do.
+        case nothing
+        /// It's back on already (you or macOS restored it): forget about it.
+        case forget
+        /// Carry on in lid-closed mode without asking: you chose Keep It Off before.
+        case carryOn
+        /// Carry on in lid-closed mode, and ask in the island: Restore Sleep or Keep It Off.
+        case carryOnAndAsk
+        /// On a battery at or below the cut-off, where Awake would stop at once: only ask.
+        case ask
+    }
+
+    nonisolated static func lidSleepAtLaunch(disabledByUs: Bool, sleepDisabledNow: Bool, keepOffChosen: Bool,
+                                             batteryTooLow: Bool) -> LidSleepAtLaunch {
+        guard disabledByUs else { return .nothing }
+        guard sleepDisabledNow else { return .forget }
+        if batteryTooLow { return .ask }
+        return keepOffChosen ? .carryOn : .carryOnAndAsk
+    }
+
+    /// Called at launch, before "On by default". It never waits for an answer and never asks for a
+    /// password by itself: Awake carries on with the lid closed (the Mac is staying awake anyway), and
+    /// the island asks once — Restore Sleep (your password) or Keep It Off (remembered).
     func recoverLidSleepIfNeeded() {
         guard Defaults[.awakeLidSleepDisabledByUs], !isActive else { return }
-        guard Self.isSleepDisabledBySystem() else {
-            Defaults[.awakeLidSleepDisabledByUs] = false
-            return
+        let battery = BatteryStatusViewModel.shared
+        let tooLow = Self.batteryTooLow(pluggedIn: battery.isPluggedIn, batteryLevel: battery.levelBattery,
+                                        cutoff: Defaults[.awakeLowBatteryCutoff])
+        switch Self.lidSleepAtLaunch(disabledByUs: true, sleepDisabledNow: Self.isSleepDisabledBySystem(),
+                                     keepOffChosen: Defaults[.awakeLidSleepKeepOff], batteryTooLow: tooLow) {
+        case .nothing: return
+        case .forget: lidSleepIsBack()
+        case .carryOn: carryOnWithLidClosed()
+        case .carryOnAndAsk:
+            carryOnWithLidClosed()
+            askAboutLidSleep()
+        case .ask: askAboutLidSleep()
         }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "Let your Mac sleep with the lid closed again?"
-        alert.informativeText = "Hoverbird's Awake turned off lid-close sleep in an earlier session, and it is still off. Restoring it needs your administrator password."
-        alert.addButton(withTitle: "Restore Sleep")
-        alert.addButton(withTitle: "Keep It Off")
-        if alert.runModal() == .alertFirstButtonReturn {
-            Task {
-                if await Self.runPrivileged(.sleepWithLidClosed) {
-                    Defaults[.awakeLidSleepDisabledByUs] = false
-                }
-            }
+    }
+
+    /// The system already keeps the Mac awake with the lid closed: show it as lid-closed mode, so
+    /// turning Awake off (or Settings › Awake) switches it back like any lid-closed session.
+    private func carryOnWithLidClosed() {
+        lidClosedMode = true
+        guard !isActive else { return }
+        let byDefault = Defaults[.awakeOnByDefault]
+        start(until: nil, lidClosedDefault: false,
+              message: byDefault ? "Awake is on by default — lid closed too" : "Awake is on — lid closed too")
+        onlyForLidSleep = !byDefault
+    }
+
+    private func askAboutLidSleep() {
+        questionHideTask?.cancel()
+        lidSleepQuestion = true
+        hideLidSleepQuestion(after: Self.lidSleepQuestionShownFor)
+    }
+
+    /// Restore Sleep: macOS asks for your administrator password once. Awake that was on only because
+    /// of this turns off with it; Awake by default stays on (without the lid).
+    func restoreLidSleep() {
+        dismissLidSleepQuestion()
+        if onlyForLidSleep && isActive {
+            stop(reason: "Your Mac sleeps with the lid closed again")
+        } else {
+            Task { await setLidClosedMode(false) }
         }
+    }
+
+    /// Keep It Off: remembered, so the next starts carry on without asking until lid-close sleep is back.
+    func keepLidSleepOff() {
+        Defaults[.awakeLidSleepKeepOff] = true
+        lidClosedMode = true
+        dismissLidSleepQuestion()
+    }
+
+    /// The pointer on the question keeps it.
+    func holdLidSleepQuestion(_ hovering: Bool) {
+        guard lidSleepQuestion else { return }
+        questionHideTask?.cancel()
+        if !hovering { hideLidSleepQuestion(after: 4) }
+    }
+
+    func dismissLidSleepQuestion() {
+        questionHideTask?.cancel()
+        if lidSleepQuestion { lidSleepQuestion = false }
+    }
+
+    private func hideLidSleepQuestion(after seconds: TimeInterval) {
+        questionHideTask?.cancel()
+        questionHideTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.lidSleepQuestion = false
+        }
+    }
+
+    private func lidSleepIsBack() {
+        Defaults[.awakeLidSleepDisabledByUs] = false
+        Defaults[.awakeLidSleepKeepOff] = false
     }
 
     /// Best-effort restore when the app quits.
@@ -203,7 +304,7 @@ final class AwakeManager: ObservableObject {
             let script = NSAppleScript(source: PrivilegedCommand.sleepWithLidClosed.appleScript)
             var error: NSDictionary?
             if script?.executeAndReturnError(&error) != nil {
-                Defaults[.awakeLidSleepDisabledByUs] = false
+                lidSleepIsBack()
             }
         }
     }

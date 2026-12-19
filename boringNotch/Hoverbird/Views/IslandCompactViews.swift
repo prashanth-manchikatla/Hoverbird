@@ -112,6 +112,8 @@ struct IslandCompactActivityView: View {
                 IslandUpdateOfferView()
             case .permissionAlert:
                 IslandPermissionAlertView()
+            case .lidSleepQuestion:
+                IslandLidSleepQuestionView()
             case .meetingAlert:
                 IslandMeetingAlertView()
             case .timer:
@@ -605,7 +607,7 @@ struct IslandMinimalBubble: View {
             Image(systemName: "mic.slash.fill").font(.system(size: icon - 2, weight: .semibold)).foregroundStyle(.red)
         case .focus:
             FocusBubble(diameter: diameter)
-        case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .meetingAlert:
+        case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .lidSleepQuestion, .meetingAlert:
             EmptyView()
         }
     }
