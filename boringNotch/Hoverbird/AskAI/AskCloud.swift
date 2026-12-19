@@ -12,6 +12,10 @@
 //  Only the question and earlier cloud questions in the same conversation are sent; never the "Right now"
 //  note, notifications, answers that came from this Mac, or anything else on it. Files used on the way are
 //  owner-only and deleted at once.
+//  A run that fails is tried once more after 2 s: Apple's privacy relay sometimes turns a request away with
+//  "Invalid client request" while its settings are out of date, and macOS fetches new ones right after
+//  (seen 2026-12-17). Shortcuts then shows its own error banner about the run; the island hides that
+//  banner (Hoverbird has answered another way) and closes it.
 //
 
 import AppKit
@@ -24,8 +28,25 @@ extension Defaults.Keys {
 }
 
 struct AskCloudError: LocalizedError, Equatable {
+    enum Kind: Equatable, Sendable {
+        /// The "Hoverbird Ask" shortcut isn't in Shortcuts.
+        case missing
+        case timedOut
+        /// The shortcut stopped with an error (Apple's cloud turned the request away, no network…).
+        case failed
+        /// It ran but sent back no text.
+        case empty
+        /// Hoverbird couldn't prepare the question or the shortcut.
+        case local
+    }
+    var kind: Kind = .local
     let message: String
     var errorDescription: String? { message }
+
+    init(_ kind: Kind = .local, message: String) {
+        self.kind = kind
+        self.message = message
+    }
 }
 
 @MainActor
@@ -34,6 +55,15 @@ final class AskCloud: ObservableObject {
     static let shortcutName = "Hoverbird Ask"
     /// How long a cloud answer may take.
     static let timeout: TimeInterval = 40
+    /// A failed run is tried once more after this long (macOS has fetched the relay's new settings by then).
+    static let retryDelay: Duration = .seconds(2)
+    /// For this long after a run, a Shortcuts error banner about "Hoverbird Ask" is Hoverbird's own.
+    static let ownBannerWindow: TimeInterval = 30
+    static let shortcutsBundleID = "com.apple.shortcuts"
+    /// Runs the `shortcuts` tool (arguments, timeout). Replaceable only so tests can stand in for it.
+    nonisolated(unsafe) static var tool: @Sendable ([String], TimeInterval) -> (status: Int32, out: String, err: String) = {
+        ShortcutsManager.shortcutsTool($0, timeout: $1)
+    }
 
     enum Setup: Equatable {
         case unknown
@@ -47,6 +77,8 @@ final class AskCloud: ObservableObject {
 
     @Published private(set) var setup: Setup = .unknown
     private var lastCheck: Date = .distantPast
+    /// When Hoverbird last started or finished a run of the shortcut.
+    private(set) var lastRun: Date?
     private var watchTask: Task<Void, Never>?
 
     private init() {}
@@ -77,11 +109,38 @@ final class AskCloud: ObservableObject {
 
     // MARK: Asking
 
-    /// Apple Intelligence's cloud model's answer to `prompt`. Throws AskCloudError.
+    /// Apple Intelligence's cloud model's answer to `prompt`, tried a second time if the first run fails
+    /// quickly. Throws AskCloudError.
     func ask(_ prompt: String) async throws -> String {
+        // An empty prompt makes Shortcuts ask for one in a dialog of its own.
+        guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw AskCloudError(message: "There was no question to send.")
+        }
+        var attempt = 0
+        while true {
+            let started = Date()
+            lastRun = started
+            let result = await Self.runOnce(prompt)
+            lastRun = Date()
+            switch result {
+            case .success(let answer):
+                return Self.tidy(answer)
+            case .failure(let error):
+                if error.kind == .missing { setup = .missing }
+                guard Self.shouldRetry(error, attempt: attempt, elapsed: Date().timeIntervalSince(started)) else { throw error }
+                attempt += 1
+                try? await Task.sleep(for: Self.retryDelay)
+                if Task.isCancelled { throw error }
+            }
+        }
+    }
+
+    /// One run of the shortcut, off the main thread.
+    private nonisolated static func runOnce(_ prompt: String) async -> Result<String, AskCloudError> {
         let name = Self.shortcutName
-        let timeout = Self.timeout
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<String, AskCloudError> in
+        let limit = Self.timeout
+        let runTool = Self.tool
+        return await Task.detached(priority: .userInitiated) { () -> Result<String, AskCloudError> in
             let fm = FileManager.default
             let folder = fm.temporaryDirectory.appendingPathComponent("hoverbird-ask-\(UUID().uuidString)", isDirectory: true)
             do {
@@ -98,26 +157,18 @@ final class AskCloud: ObservableObject {
             } catch {
                 return .failure(AskCloudError(message: "Couldn't prepare the question."))
             }
-            let run = ShortcutsManager.shortcutsTool(["run", name, "--input-path", input.path, "--output-path", output.path,
-                                                     "--output-type", "public.plain-text"], timeout: timeout)
-            if run.status == -2 { return .failure(AskCloudError(message: "Apple's cloud model took too long.")) }
-            guard run.status == 0 else {
-                let why = run.err.isEmpty ? "the shortcut stopped (\(run.status))" : run.err
-                return .failure(AskCloudError(message: "The “\(name)” shortcut didn't answer: \(why)"))
-            }
-            let answer = ((try? String(contentsOf: output, encoding: .utf8)) ?? run.out)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return answer.isEmpty ? .failure(AskCloudError(message: "Apple's cloud model sent back nothing.")) : .success(answer)
+            let run = runTool(["run", name, "--input-path", input.path, "--output-path", output.path,
+                               "--output-type", "public.plain-text"], limit)
+            let answer = (try? String(contentsOf: output, encoding: .utf8)) ?? run.out
+            return AskCloud.outcome(status: run.status, err: run.err, answer: answer)
         }.value
-        switch result {
-        case .success(let answer):
-            return Self.tidy(answer)
-        case .failure(let error):
-            if error.message.contains("couldn’t find") || error.message.contains("couldn't find") || error.message.contains("not found") {
-                setup = .missing
-            }
-            throw error
-        }
+    }
+
+    // MARK: Hoverbird's own Shortcuts banners
+
+    /// Shortcuts' error banner about a run Hoverbird just made (Hoverbird answered another way).
+    func ownsErrorBanner(bundleID: String?, appName: String, title: String, body: String) -> Bool {
+        Self.isOwnErrorBanner(bundleID: bundleID, appName: appName, title: title, body: body, lastRun: lastRun, now: Date())
     }
 
     // MARK: Setting it up (one click in Shortcuts)
@@ -192,6 +243,39 @@ final class AskCloud: ObservableObject {
 
     // MARK: Pure helpers (tested)
 
+    /// What a finished `shortcuts run` means. The tool's own error text never reaches the island.
+    nonisolated static func outcome(status: Int32, err: String, answer: String) -> Result<String, AskCloudError> {
+        if status == -2 { return .failure(AskCloudError(.timedOut, message: "Apple's cloud model took too long.")) }
+        guard status == 0 else {
+            let lower = err.lowercased()
+            if lower.contains("couldn’t find") || lower.contains("couldn't find") || lower.contains("not found") {
+                return .failure(AskCloudError(.missing, message: "The “\(shortcutName)” shortcut isn't in Shortcuts any more."))
+            }
+            return .failure(AskCloudError(.failed, message: "Apple's cloud model didn't answer this time."))
+        }
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? .failure(AskCloudError(.empty, message: "Apple's cloud model sent back nothing.")) : .success(text)
+    }
+
+    /// The first run failed quickly with an error a second run can fix (not a missing shortcut, not a
+    /// run that already took long).
+    nonisolated static func shouldRetry(_ error: AskCloudError, attempt: Int, elapsed: TimeInterval) -> Bool {
+        attempt == 0 && elapsed < 15 && (error.kind == .failed || error.kind == .empty)
+    }
+
+    /// A banner from the Shortcuts app naming the "Hoverbird Ask" shortcut, within ownBannerWindow of
+    /// Hoverbird's own run. Anything else is someone else's notification and passes through.
+    nonisolated static func isOwnErrorBanner(bundleID: String?, appName: String, title: String, body: String,
+                                             lastRun: Date?, now: Date) -> Bool {
+        guard let lastRun else { return false }
+        let since = now.timeIntervalSince(lastRun)
+        guard since >= -1, since <= ownBannerWindow else { return false }
+        let fromShortcuts = bundleID.map { $0 == shortcutsBundleID }
+            ?? (appName.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Shortcuts") == .orderedSame)
+        guard fromShortcuts else { return false }
+        return title.localizedCaseInsensitiveContains(shortcutName) || body.localizedCaseInsensitiveContains(shortcutName)
+    }
+
     /// What goes to the cloud: the question, earlier cloud questions and answers in this conversation, and
     /// today's date. Nothing else: answers that came from this Mac (local turns) stay here.
     nonisolated static func prompt(question: String, history: [AskTurn], date: Date) -> String {
@@ -201,7 +285,9 @@ final class AskCloud: ObservableObject {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         var text = """
         You are the assistant inside Hoverbird, a Mac app. Answer the question directly and briefly: at most \
-        four sentences, plain text, no markdown. If it depends on live information you can't know (today's news, \
+        four sentences, plain text, no markdown. Give the most useful answer you can. Never make up a phone \
+        number, email address or street address: if you aren't sure of one, say so and where to find it (for \
+        example the official website). If it depends on live information you can't know (today's news, \
         scores, prices), say so in one sentence. Today is \(formatter.string(from: date)).
         """
         if !history.isEmpty {
@@ -213,9 +299,19 @@ final class AskCloud: ObservableObject {
         return text
     }
 
-    /// Markdown the model sometimes adds, removed for the island.
+    /// Markdown the model sometimes adds, removed for the island. A link "[louvre.fr](https://www.louvre.fr)"
+    /// becomes its address; "[the museum's site](https://…)" becomes "the museum's site (https://…)".
     nonisolated static func tidy(_ answer: String) -> String {
-        var text = answer.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
+        var text = answer
+        if let link = try? NSRegularExpression(pattern: #"\[([^\]\n]{1,200})\]\((https?://[^)\s]{1,500})\)"#) {
+            for match in link.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+                guard let whole = Range(match.range, in: text), let label = Range(match.range(at: 1), in: text),
+                      let address = Range(match.range(at: 2), in: text) else { continue }
+                let name = String(text[label]), url = String(text[address])
+                text.replaceSubrange(whole, with: url.lowercased().contains(name.lowercased()) ? url : "\(name) (\(url))")
+            }
+        }
+        text = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
         text = text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
             var line = String(line)
             while line.hasPrefix("#") { line.removeFirst() }

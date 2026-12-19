@@ -164,11 +164,11 @@ final class NotificationMirror: ObservableObject {
         for window in AX.elements(appElement, kAXWindowsAttribute as String) {
             collect(window, depth: 0, cells: &cells, panelOpen: &panelOpen)
         }
-        let notes = cells.compactMap(parse)
+        let parsed = cells.compactMap { cell in parse(cell).map { (cell: cell, note: $0) } }
         if panelOpen {
-            sync(with: notes)
+            sync(with: parsed.map(\.note))
         } else {
-            for note in notes { deliver(note, silently: silently) }
+            for item in parsed { deliver(item.note, silently: silently, banner: item.cell) }
         }
         let cutoff = Date().addingTimeInterval(-45)
         seenSignatures = seenSignatures.filter { $0.value > cutoff }
@@ -240,7 +240,7 @@ final class NotificationMirror: ObservableObject {
     }
 
     /// A banner just appeared.
-    private func deliver(_ note: MirroredNotification, silently: Bool) {
+    private func deliver(_ note: MirroredNotification, silently: Bool, banner: AXUIElement? = nil) {
         if let id = note.centerID {
             guard !seenCenterIDs.contains(id) else { return }
             seenCenterIDs.insert(id)
@@ -250,6 +250,12 @@ final class NotificationMirror: ObservableObject {
             seenSignatures[signature] = Date()
         }
         guard !silently, !isMuted(note.appName) else { return }
+        // Shortcuts' error banner about Ask Hoverbird's own cloud run: Hoverbird already answered another
+        // way, so it isn't mirrored (nor seen by AI in Notifications), and the banner is closed.
+        if AskCloud.shared.ownsErrorBanner(bundleID: note.bundleID, appName: note.appName, title: note.title, body: note.body) {
+            if let banner, note.supports("Close") { NotificationCenterControl.close(banner: banner) }
+            return
+        }
 
         withAnimation(.smooth) { recent.insert(note, at: 0) }
         if recent.count > 60 { recent.removeLast(recent.count - 60) }
@@ -269,6 +275,9 @@ final class NotificationMirror: ObservableObject {
         var present = Set<String>()
         for var note in notes {
             guard let id = note.centerID, !dismissedCenterIDs.contains(id), !isMuted(note.appName) else { continue }
+            if AskCloud.shared.ownsErrorBanner(bundleID: note.bundleID, appName: note.appName, title: note.title, body: note.body) {
+                continue
+            }
             if let existing = recent.first(where: { $0.centerID == id }) {
                 note = MirroredNotification(id: existing.id, appName: note.appName, title: note.title, body: note.body,
                                             date: existing.date, isFromIPhone: existing.isFromIPhone || note.isFromIPhone,
@@ -482,6 +491,12 @@ enum NotificationCenterControl {
 
     static func clear(ids: [String]) {
         perform(["Close", "Clear All", "Clear"], on: ids)
+    }
+
+    /// Presses Close on a banner that's on screen right now (Notification Center's panel isn't opened).
+    static func close(banner: AXUIElement) {
+        let closed = perform(banner, anyOf: ["Close"])
+        trace("closed a banner directly: \(closed)")
     }
 
     /// Runs Notification Center actions ("Mark as Read", "Close"…) on these notifications.

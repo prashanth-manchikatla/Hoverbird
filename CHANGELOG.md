@@ -60,6 +60,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   "Let your Mac sleep with the lid closed again?", and *On by default* waited until you answered it (and
   "Keep It Off" asked again at every start). Now Awake carries on with the lid closed straight away, and the
   island asks once: **Restore Sleep** (your administrator password) or **Keep It Off**, which is remembered.
+- **Ask Hoverbird said “I can't look that up” to questions of fact, or showed Shortcuts' raw error.** Questions
+  like “who is…”, “tell me about…” or “contact details of…” now go to Apple Intelligence's cloud model (Private
+  Cloud Compute). If Apple's cloud turns a request away, Hoverbird tries once more. If it still can't answer,
+  Apple's model on your Mac answers with a short note saying so. Shortcuts' own error banner about that run is
+  closed, and both models are told never to make up a phone number, email or street address.
 
 ## [1.2.0] — 2026-12-17
 

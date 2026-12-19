@@ -320,7 +320,7 @@ private struct AskReplyView: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
-                        .help(source == .mac ? "Answered by Apple's on-device model, on this Mac"
+                        .help(source == .mac ? "Answered by Apple Intelligence's on-device model, on this Mac"
                                              : "Answered by Apple Intelligence on Apple's Private Cloud Compute")
                 }
                 ForEach(outcome.buttons) { AskButtonView(button: $0) }

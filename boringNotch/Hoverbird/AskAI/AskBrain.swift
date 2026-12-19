@@ -12,6 +12,9 @@
 //    event). Answered on the Mac, word by word.
 //  - "lookup": facts the small model may not know → Apple Intelligence's bigger model on Private Cloud
 //    Compute through the "Hoverbird Ask" shortcut (AskCloud), or answered here with a caveat.
+//  A question is always answered by Apple Intelligence (on Private Cloud Compute or on this Mac): when the
+//  small model files it under "cannot", finds nothing, fails, or answers "I can't look that up" / "I don't
+//  know", Ask Hoverbird asks the cloud model instead (isInfoRequest, isNonAnswer).
 //  The "Right now" note and your requests stay on the Mac; only lookups go to Apple's cloud, and only
 //  the question (and the conversation so far).
 //
@@ -76,10 +79,13 @@ enum AskBrain {
     "answer": one to three sentences unless the user asks for more, plain text, no lists unless asked. Leave \
     "commands" empty.
     - "lookup": questions that need facts you may not know well or that change over time: people, places, \
-    history, science, products, prices, sport, news, rare words. Leave "commands" and "answer" empty.
+    organisations, temples, schools, companies, history, science, products, prices, sport, news, rare words, and \
+    any request to find, fetch, look up or get details, contact details, an address or a phone number. Leave \
+    "commands" and "answer" empty.
     - "cannot": the user wants Hoverbird (or the Mac) to do something that isn't in the list, such as sending a \
     message, editing a file or changing something Hoverbird can't change. Put one short sentence in "answer" saying \
-    what Hoverbird can't do yet. Leave "commands" empty.
+    what Hoverbird can't do yet. Leave "commands" empty. A question or a request for information is never \
+    "cannot": it is "lookup" (or "chat").
     Never write a command that isn't in the list.
     Answer the new request itself. The earlier conversation is only there so follow-ups like "and tomorrow?" make \
     sense: never repeat an earlier answer.
@@ -90,9 +96,11 @@ enum AskBrain {
 
     /// For answering on the Mac when there's no cloud model (or it failed).
     static let answerInstructions = """
-    You are Hoverbird, a friendly assistant in the notch of the user's Mac. Answer the request directly and \
-    briefly: at most four sentences, plain text. If you're not sure of a fact, say so instead of guessing. \
-    You can't browse the web, so for news, scores or prices say you can't look that up. Answer the new request \
+    You are Hoverbird, a friendly assistant in the notch of the user's Mac, answering with Apple Intelligence. \
+    Answer the request directly and briefly: at most four sentences, plain text. Always give the most useful \
+    answer you can from what you know; don't say you can't look things up. Never make up a phone number, email \
+    address, street address or price: if you don't know one, say so and where to find it (for example the \
+    official website). If something may have changed recently, say so in a few words. Answer the new request \
     itself: the earlier conversation is only there so follow-ups make sense, so never repeat an earlier answer.
     """
 
@@ -285,6 +293,60 @@ enum AskBrain {
             return true
         }
         return text.contains(" not something hoverbird can do ") || text.contains(" can t do that yet ")
+    }
+
+    /// A question or a request for information ("who is…", "contact details of…", "fetch the … details",
+    /// "is it…", anything ending in "?"), not something for Hoverbird or the Mac to do ("send…", "open…",
+    /// "lock the screen"). Such a request is always answered by Apple Intelligence.
+    nonisolated static func isInfoRequest(_ text: String) -> Bool {
+        var words = plain(text.replacingOccurrences(of: "\u{2019}", with: "'")).split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return false }
+        // "hey hoverbird, can you please…" → the request itself.
+        let polite: Set<String> = ["hey", "hi", "hello", "ok", "okay", "hoverbird", "please", "pls", "kindly", "can", "could",
+                                   "would", "will", "you", "u", "just", "quickly", "now"]
+        let askedPolitely = words.count > 1 && ["can", "could", "would", "will"].contains(words[0])
+        while let first = words.first, polite.contains(first), words.count > 1 { words.removeFirst() }
+        let rest = words.joined(separator: " ")
+        let first = words[0]
+        let phrases = ["details of", "details about", "detail of", "contact details", "contact detail", "contact number",
+                       "phone number", "mobile number", "email address", "address of", "information about", "information on",
+                       "info about", "info on", "tell me about", "who is", "who was", "what is", "meaning of", "history of",
+                       "know about", "timings of", "opening hours", "website of"]
+        let hasPhrase = phrases.contains { " \(rest) ".contains(" \($0) ") }
+        let doing: Set<String> = ["send", "open", "close", "quit", "launch", "start", "stop", "play", "pause", "resume", "set",
+                                  "turn", "enable", "disable", "delete", "remove", "create", "make", "add", "edit", "change",
+                                  "move", "split", "record", "take", "call", "message", "email", "text", "book", "order", "buy",
+                                  "schedule", "lock", "unlock", "restart", "reboot", "shut", "sleep", "install", "uninstall",
+                                  "download", "upload", "share", "copy", "paste", "save", "print", "mute", "unmute", "go",
+                                  "switch", "put", "snap", "arrange", "run", "pin", "unpin", "clear", "mark", "reply", "join",
+                                  "show", "give", "get", "keep", "note", "remind", "capture", "screenshot", "minimize",
+                                  "maximize", "hide", "skip", "next", "previous", "volume", "brightness", "connect", "disconnect"]
+        if doing.contains(first) {
+            // "show me / give me / get the contact details of…" asks for information.
+            return ["show", "give", "get"].contains(first) && hasPhrase
+        }
+        let asking: Set<String> = ["who", "whom", "whose", "what", "whats", "when", "where", "wheres", "why", "how", "which",
+                                   "tell", "explain", "define", "describe", "find", "fetch", "search", "look", "lookup",
+                                   "google", "research", "know", "meaning", "details", "detail", "info", "information",
+                                   "contact", "address", "is", "are", "was", "were", "do", "does", "did", "has", "have"]
+        if asking.contains(first) { return true }
+        if text.contains("?") || hasPhrase { return true }
+        // "can you speak Telugu" (no question mark from speech).
+        return askedPolitely && !doing.contains(first)
+    }
+
+    /// An answer that doesn't answer: "I can't look that up", "I don't know who that is", "I don't have
+    /// information about…". For a question, Apple's cloud model is asked instead.
+    nonisolated static func isNonAnswer(_ answer: String) -> Bool {
+        if saysCannot(answer) { return true }
+        let text = " " + plain(answer.replacingOccurrences(of: "\u{2019}", with: "'")) + " "
+        let phrases = ["i don t know", "i do not know", "i m not sure", "i am not sure", "i don t have", "i do not have",
+                       "i m not familiar", "i am not familiar", "i couldn t find", "i could not find", "no information",
+                       "not aware of", "unable to provide", "can t provide", "cannot provide", "don t have access",
+                       "do not have access", "can t browse", "cannot browse", "can t access", "cannot access",
+                       "can t look", "cannot look", "unable to look", "unable to find", "unable to fetch", "can t fetch",
+                       "cannot fetch", "beyond my", "i m sorry but i", "i am sorry but i"]
+        return phrases.contains { text.contains(" \($0) ") }
     }
 
     nonisolated static func clip(_ text: String, _ limit: Int) -> String {
