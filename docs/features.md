@@ -55,7 +55,7 @@ tuned or switched off.
   rest close up, and with every button on they narrow a little so they still fit beside the notch. A small
   preview, pinned at the top, shows the bar before you press **Apply**; **Default** turns everything back on.
 
-  <img src="assets/screenshots/settings-top-bar.png" alt="Settings › Top bar: a preview of the bar, switches for the tabs left of the notch and the buttons right of it, and Apply" width="62%">
+  <img src="assets/screenshots/settings-top-bar.png" alt="Settings › Top bar: the preview without Shortcuts and Lock, switched off and not applied yet; a switch for every tab left of the notch and every button right of it; Default · Revert · Apply" width="62%">
 
 - Can hide itself from screenshots and screen sharing (*Settings › Island*).
 
