@@ -150,6 +150,9 @@ extension Defaults.Keys {
     static let awakeOnByDefault = Key<Bool>("awakeOnByDefault", default: false)
     /// Set while Hoverbird has disabled lid-close sleep, so it can be restored after a crash.
     static let awakeLidSleepDisabledByUs = Key<Bool>("awakeLidSleepDisabledByUs", default: false)
+    /// "Keep It Off" in the island when Hoverbird started with lid-close sleep still off: Awake carries
+    /// on with the lid closed at later starts without asking again. Forgotten once lid-close sleep is back.
+    static let awakeLidSleepKeepOff = Key<Bool>("awakeLidSleepKeepOff", default: false)
 
     // MARK: Clipboard
     static let clipboardEnabled = Key<Bool>("clipboardEnabled", default: true)

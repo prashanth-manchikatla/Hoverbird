@@ -66,6 +66,8 @@ enum IslandCompactActivity: Equatable {
     case updateOffer(String)
     /// macOS switched off a permission Hoverbird had (PermissionHealth), with Fix.
     case permissionAlert
+    /// Hoverbird started with lid-close sleep still off from an earlier run: Restore Sleep or Keep It Off.
+    case lidSleepQuestion
     /// "Standup in 10 min" / "Starting now" with Join (UpcomingEventMonitor.alert). Payload: event id.
     case meetingAlert(String)
     case timer
@@ -129,6 +131,7 @@ final class IslandActivityHub: ObservableObject {
             Defaults.publisher(.micMutedIndicator).map { _ in () }.eraseToAnyPublisher(),
             UpdateChecker.shared.$offer.map { _ in () }.eraseToAnyPublisher(),
             PermissionHealth.shared.$alertVisible.map { _ in () }.eraseToAnyPublisher(),
+            AwakeManager.shared.$lidSleepQuestion.map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(sources)
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
@@ -222,6 +225,7 @@ final class IslandActivityHub: ObservableObject {
         if let pill { live.append(.pill(pill)) }
         if let banner { live.append(.banner(banner)) }
         if PermissionHealth.shared.alertVisible { live.append(.permissionAlert) }
+        if AwakeManager.shared.lidSleepQuestion { live.append(.lidSleepQuestion) }
         if let offer = CinemaSuggestion.shared.current { live.append(.theaterSuggestion(offer)) }
         if let update = UpdateChecker.shared.offer { live.append(.updateOffer(update.version)) }
         let mic = MicCameraMonitor.shared
@@ -251,7 +255,8 @@ final class IslandActivityHub: ObservableObject {
             // Secondary: next persistent activity, then music, then awake.
             let persistent = live.dropFirst().first { activity in
                 switch activity {
-                case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .meetingAlert, .recordingCountdown: return false
+                case .pill, .banner, .theaterSuggestion, .updateOffer, .permissionAlert, .lidSleepQuestion, .meetingAlert,
+                     .recordingCountdown: return false
                 default: return true
                 }
             }
@@ -273,6 +278,7 @@ final class IslandActivityHub: ObservableObject {
         if case .theaterSuggestion = newSecondary { newSecondary = nil }
         if case .updateOffer = newSecondary { newSecondary = nil }
         if case .permissionAlert = newSecondary { newSecondary = nil }
+        if case .lidSleepQuestion = newSecondary { newSecondary = nil }
         if case .meetingAlert = newSecondary { newSecondary = nil }
 
         if newPrimary != primary || newSecondary != secondary {

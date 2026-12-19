@@ -429,7 +429,9 @@ component, disk and network graphs and a process table.
 
 Keep the Mac awake for a while, until a time, or indefinitely — optionally with the display on, or with
 the lid closed (asks for your administrator password and restores itself automatically). **⌃⌥A** turns it
-on or off from anywhere (change it in Settings › Awake); the coffee button's name tag and menu show it.
+on or off from anywhere (change it in Settings › Awake); the coffee button's name tag and menu show it. If
+Hoverbird starts while lid-close sleep is still off (it was updated or crashed in lid-closed mode), Awake carries
+on with the lid closed and the island asks once: **Restore Sleep** or **Keep It Off** (remembered).
 
 ## Calendar & weather
 
