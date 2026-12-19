@@ -223,11 +223,11 @@ your Mac, with a note saying so. Neither model browses the web, so live news, sc
 Answers are shown, never spoken. Turn Ask Hoverbird, its voice key, the tap or the Home field off in
 *Settings › AI & Voice*.
 
-**Something it can't do yet?** The island says “Hoverbird can't do that yet”, with a few things it can do, and
-**Report**: one click (or “report that”) sends what you asked and Hoverbird's version to Hoverbird's developer, so
-a later version can do it. Nothing is sent unless you click it, and nothing else is sent (see
-[privacy](privacy.md)). Requests it couldn't do are also kept in a small log on your Mac (the last 200); clear it in
-*Settings › AI & Voice › What Hoverbird can't do yet*.
+**Something it can't do yet?** The island says “Hoverbird can't do that yet”, with a few things it can do.
+Requests it couldn't do are kept in a small log on your Mac (the last 200); clear it in
+*Settings › AI & Voice › What Hoverbird can't do yet*. A **Report** button that sends such a request to Hoverbird's
+developer, only when you click it, is built in but switched off in releases until the developer's report service is
+live (see [privacy](privacy.md)).
 
 ### Smart Actions
 

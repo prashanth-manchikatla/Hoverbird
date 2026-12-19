@@ -47,7 +47,8 @@ why it couldn't, the time, and Hoverbird's and macOS's versions. Never sent: you
 any identifier of you or your Mac, other requests, notifications, the clipboard, or anything on your screen. It
 goes to a small Google Apps Script web app run by Hoverbird's developer, which emails it to the developer, so a
 later version can do it. Builds made without that web app's address (for example your own, unless you set one up
-as in [Scripts/report-relay](../Scripts/report-relay/README.md)) don't show Report at all.
+as in [Scripts/report-relay](../Scripts/report-relay/README.md)) don't show Report at all, and releases don't show it
+until the developer's web app is live.
 
 **Ask Hoverbird's key:** to notice Right Option, Hoverbird watches only the modifier keys (⇧ ⌃ ⌥ ⌘) going down
 and up, never which other keys you press. While you hold Right Option it reads only the system's running count of

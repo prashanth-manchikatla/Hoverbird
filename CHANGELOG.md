@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-20
+
 ### Added
 
 - **Hoverbird thinks and listens, on your Mac.** A new *Settings › AI & Voice* page: Apple's on-device model
@@ -22,19 +24,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   certain people) with Undo; show the read ones, the OTPs or the offers; count them; open one; delete one at once
   or several after you confirm. The ✨ inside a notification is about that one only: summarize, explain, read
   aloud, mark, open or delete it, or ask anything about it (“is it important?”).
+- **Ask Hoverbird:** hold **Right Option**, say what you want and let go, or tap it and type in the Ask field at
+  the bottom of Home (Ask lives in Home; answers show there). Timers, notes, to-dos and Coffee; screenshots and
+  recordings; windows (“put Safari on the left and Notes on the right”); the mic and music; any section or
+  settings page. And answers in the island: what you missed (most important first), your latest email or
+  messages, how your Mac is doing and what's switched on. Understood on this Mac and silent, and it asks before
+  acting on a guess. Press Right Option twice to keep listening hands-free.
 - **Ask Hoverbird answers anything:** chat and everyday questions are answered in the island as they're written, by
   Apple's on-device model; questions of fact can go to Apple Intelligence on Private Cloud Compute after a one-click
   setup (only the question is sent). It understands several requests at once (“start a timer and turn on coffee”),
-  takes a spoken “yes” or “no” to “Did you mean…?”, remembers the last few questions, and can now turn Awake on by
+  takes a spoken “yes” or “no” to “Did you mean…?”, remembers the last few questions, and can turn Awake on by
   default and set clipboard limits. Type in the **Ask field at the bottom of Home**, right in the island (no box
   or window opens; Home grows a little for it, so the player doesn't move). Say “set up Apple's cloud model” (or
   “create the Apple shortcut”) and Hoverbird makes its shortcut for you; macOS asks once to add it.
-- **Ask Hoverbird:** hold **Right Option**, say what you want and let go, or tap it
-  and type in the Ask field at the bottom of Home (Ask lives in Home; answers show there). Timers, notes, to-dos and Coffee; screenshots and recordings; windows (“put Safari on the left
-  and Notes on the right”); the mic and music; any section or settings page. And answers in the island: what you
-  missed (most important first), your latest email or messages, how your Mac is doing and what's switched on.
-  Understood on this Mac and silent, and it asks before acting on a guess. Press Right Option twice to keep
-  listening hands-free.
 - **Ask Hoverbird opens, quits and switches apps:** “open Safari”, “launch Xcode”, “open YouTube” (web apps too),
   “quit Spotify”, “force quit Chrome” and “quit all apps” (those two ask first), “switch to Xcode”. Hoverbird's own
   sections keep their names (“open notes” is the island's; “open the Notes app” is Apple's).
@@ -44,18 +46,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   this desktop.
 - **The camera by voice:** “take a picture” (the mirror shows in the island, then a 3-second countdown) and “record
   a 10 second video” (time left in the island, “stop” ends it, 10 minutes at most), with Open and Show in Finder.
-- **“Hoverbird can't do that yet” and Report:** when Hoverbird can't do something, the island says so, offers
-  things it can do, and a **Report** button that sends only that request and Hoverbird's and macOS's versions to
-  the developer, only when you click it. Requests it couldn't do are kept in an owner-only log on the Mac (the last
-  200; *Settings › AI & Voice* clears it). Builds without a report address don't show Report.
+- **“Hoverbird can't do that yet”:** when Hoverbird can't do something, the island says so and offers things it can
+  do. Requests it couldn't do are kept in an owner-only log on your Mac (the last 200; *Settings › AI & Voice*
+  clears it).
 
 ### Fixed
 
 - **A shortcut that opens the island did nothing while the pointer sat on the very top edge of the screen**,
   exactly where you reach for the island. ⌘⇧V (Clipboard) and ⌃⌥S (Ask about Screen) now open it there too.
 - **Settings › About named the wrong version:** *Release name* said "Hoverbird 1.0" in every release, and a
-  build you made yourself said version 1.0.0 (in Finder too). It now shows the real one — "Hoverbird 1.2.0" —
-  and a build of your own carries the newest release it contains, marked "(your build)".
+  build you made yourself said version 1.0.0 (in Finder too). It now shows the real one ("Hoverbird 1.3.0" in
+  this release), and a build of your own carries the newest release it contains, marked "(your build)".
 - **Awake stayed off after an update while lid-closed mode was on.** Hoverbird started with a box asking
   "Let your Mac sleep with the lid closed again?", and *On by default* waited until you answered it (and
   "Keep It Off" asked again at every start). Now Awake carries on with the lid closed straight away, and the
@@ -480,7 +481,13 @@ into an iPhone-style Dynamic Island for the MacBook notch.
 
 - boring.notch's Sparkle updater, XPC helper and Xcode project (Hoverbird builds with `Scripts/build.sh`).
 
-[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.3.0
+[1.2.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.2.0
+[1.1.2]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.1.2
+[1.1.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.1.1
+[1.1.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.1.0
+[1.0.3]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.3
 [1.0.2]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.2
 [1.0.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.1
 [1.0.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.0.0
