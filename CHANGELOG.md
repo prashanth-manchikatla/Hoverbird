@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-21
+
 ### Fixed
 
 - **Ask Hoverbird no longer quits when you stop it while it listens.** Esc, the ✕ button, Right Option with another
@@ -488,7 +490,8 @@ into an iPhone-style Dynamic Island for the MacBook notch.
 
 - boring.notch's Sparkle updater, XPC helper and Xcode project (Hoverbird builds with `Scripts/build.sh`).
 
-[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/prashanth-manchikatla/Hoverbird/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.3.1
 [1.3.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.3.0
 [1.2.0]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.2.0
 [1.1.2]: https://github.com/prashanth-manchikatla/Hoverbird/releases/tag/v1.1.2
