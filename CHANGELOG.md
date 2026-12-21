@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ask Hoverbird no longer quits when you stop it while it listens.** Esc, the ✕ button, Right Option with another
+  key, picking another section, clicking the Ask field or turning Ask off while the listening view showed made
+  Hoverbird quit. Now listening just stops: the island closes (or goes back to the section it was on), or stays
+  open when you picked another section or the Ask field.
+
 ## [1.3.0] — 2026-12-20
 
 ### Added

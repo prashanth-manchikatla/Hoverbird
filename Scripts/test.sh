@@ -71,7 +71,9 @@ compile_failed() {
 # --- The app, as a testable library ------------------------------------------------
 APP_SOURCES=()
 while IFS= read -r -d '' f; do APP_SOURCES+=("$f"); done < <(app_sources)
+# -D HOVERBIRD_TESTS: code under `#if HOVERBIRD_TESTS` (hooks the tests use) is in this build only, never the app.
 APP_FLAGS=("${COMMON_FLAGS[@]}" -swift-version 5 -module-name Hoverbird -parse-as-library -enable-testing
+  -D HOVERBIRD_TESTS
   -Xfrontend -entry-point-function-name -Xfrontend Hoverbird_main
   -I "$MOD_DIR")
 APP_LIB="$TEST_DIR/lib/libHoverbird.a"

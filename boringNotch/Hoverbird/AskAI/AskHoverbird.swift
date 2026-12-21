@@ -261,7 +261,8 @@ final class AskHoverbird: ObservableObject {
         guard isEnabled, !IslandLockScreen.shared.isLocked else { return }
         // Already typing: a tap of Right Option keeps what's typed.
         if field == nil, typing { return }
-        cancelListening()
+        // Typing instead of talking: the island stays open for the field.
+        cancelListening(endingView: false)
         AskBrain.prewarm()
         if let field, field.width > 60, field.height > 10 {
             // You clicked the field: the island is open.
@@ -307,7 +308,8 @@ final class AskHoverbird: ObservableObject {
         AskFieldEditor.shared.close()
         submitting = false
         guard !typed.isEmpty else { return }
-        cancelListening()
+        // What you typed is answered in the island: it stays open.
+        cancelListening(endingView: false)
         Task { @MainActor in await self.handle(typed) }
     }
 
@@ -387,16 +389,26 @@ final class AskHoverbird: ObservableObject {
         }
     }
 
-    private func cancelListening() {
+    /// Listening stops (a quiet microphone too). If the listening view shows, `endingView` says what
+    /// happens to it: it goes away (endPresenting: the island closes, or shows its section again), or it
+    /// steps aside and the island stays as it is (you're typing in the Ask field).
+    private func cancelListening(endingView: Bool = true) {
+        guard case .listening = phase else {
+            stopMic()
+            return
+        }
+        // Neither calls back here: they stop the microphone themselves.
+        if endingView { endPresenting() } else { stepAside() }
+    }
+
+    /// The microphone stops and what it heard so far is dropped. Nothing else changes.
+    private func stopMic() {
         generation += 1
         releaseRequested = false
-        let wasShowing: Bool
-        if case .listening = phase { wasShowing = true } else { wasShowing = false }
         if micOn, VoiceInput.shared.owner == Self.voiceOwner { VoiceInput.shared.cancel() }
         micOn = false
         quiet = false
         preview = nil
-        if wasShowing { endPresenting() }
     }
 
     private func heardSoFar(_ words: String) {
@@ -998,7 +1010,8 @@ final class AskHoverbird: ObservableObject {
         cancelWork()
         request += 1
         awaitingConfirm = nil
-        if case .listening = phase { cancelListening() }
+        // Not cancelListening(): with the listening view showing, it comes back here.
+        if case .listening = phase { stopMic() }
         phase = .idle
         guard presenting else { return }
         let back = sectionBefore
@@ -1052,8 +1065,14 @@ final class AskHoverbird: ObservableObject {
         guard BoringViewCoordinator.shared.currentView != .home else { return }
         if typing { AskFieldEditor.shared.close(keepIsland: true) }
         guard presenting else { return }
+        stepAside()
+    }
+
+    /// The Ask view steps aside (listening stops too) and the island stays as it is: it doesn't close or
+    /// change section.
+    private func stepAside() {
         AskCamera.shared.endEarly()
-        if case .listening = phase { cancelListening() }
+        if case .listening = phase { stopMic() }
         closeTask?.cancel()
         cancelWork()
         request += 1
@@ -1126,8 +1145,26 @@ final class AskHoverbird: ObservableObject {
         escapeMonitors.removeAll()
     }
 
-    private func escape() {
-        if case .listening = phase { cancelListening() }
-        endPresenting()
-    }
+    /// Esc: the same as the close button (endPresenting stops listening too).
+    private func escape() { endPresenting() }
 }
+
+#if HOVERBIRD_TESTS
+// Only in the tests' build (Scripts/test.sh compiles with -D HOVERBIRD_TESTS); the app has none of this.
+// The state the listening view shows in, without the microphone, and the private ways to stop it.
+extension AskHoverbird {
+    func testShowListening(handsFree: Bool, islandWasOpen: Bool, sectionBefore: NotchViews? = nil) {
+        self.islandWasOpen = islandWasOpen
+        islandOpenedForAsk = false
+        phase = .listening(handsFree: handsFree)
+        presenting = true
+        self.sectionBefore = sectionBefore
+    }
+
+    func testKey(_ event: AskKey.Event) { keyEvent(event) }
+    func testEscape() { escape() }
+    func testSectionChanged() { sectionChanged() }
+    /// What clicking the Ask field (startTyping) and Return (submit) do to listening.
+    func testStopListeningForTyping() { cancelListening(endingView: false) }
+}
+#endif
