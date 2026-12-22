@@ -1067,6 +1067,8 @@ struct IPhoneNotificationSettings: View {
     @Default(.notificationBannerSeconds) private var bannerSeconds
     @Default(.mutedNotificationApps) private var mutedApps
     @Default(.orderTrackingExtraKeywords) private var extraKeywords
+    @Default(.orderArrivalAlertEnabled) private var arrivalAlert
+    @Default(.orderArrivalAlertMinutes) private var arrivalMinutes
     @Default(.keepAppsOpenForNotifications) private var keepOpen
     @State private var newMuted = ""
     @State private var newKeyword = ""
@@ -1090,7 +1092,12 @@ struct IPhoneNotificationSettings: View {
                         Label("\(activity.appName ?? "iPhone") — \(activity.title)", systemImage: "iphone.gen3")
                     }
                 }
-                Defaults.Toggle("Track orders, deliveries & rides from notifications", key: .orderTrackingEnabled)
+                Defaults.Toggle("Track orders, deliveries & rides from notifications and Live Activities", key: .orderTrackingEnabled)
+                Defaults.Toggle("Alert me before a delivery or ride arrives", key: .orderArrivalAlertEnabled)
+                if arrivalAlert {
+                    Stepper("Alert \(arrivalMinutes) min before", value: $arrivalMinutes, in: 1...30)
+                    Defaults.Toggle("Play a sound with the alert", key: .orderArrivalAlertSound)
+                }
                 ForEach(orders.orders) { order in
                     Label("\(order.appName): \(order.stage.label)", systemImage: OrderTracker.symbol(for: order.category))
                 }

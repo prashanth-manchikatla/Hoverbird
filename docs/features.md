@@ -374,8 +374,19 @@ A live view of how much AI you use, read from the logs your tools already keep o
   it or mute its app.
 - **Ask AI** (✨): summarize, prioritize, read one by one, explain, mark or clear by voice or typing
   ([AI in Notifications](#ai-in-notifications)).
-- Order, delivery and ride updates become a persistent activity with the stage and a live ETA.
-- iPhone Live Activities that macOS shows in the menu bar are mirrored too.
+- Order, delivery and ride updates become a persistent activity with the stage and a live ETA: food
+  (Swiggy, Zomato, Uber Eats, EatClub, Zepto Café…), quick commerce (Instamart, Blinkit, Zepto, Amazon Now,
+  Flipkart Minutes, FirstClub, BB Now…), rides (Uber, Ola, Rapido, Namma Yatri…), parcels (Uber Parcel,
+  Rapido Parcel, Ola Parcel, Porter…) and shipments (Amazon, Flipkart…). A service inside an app (Swiggy's
+  Instamart, Uber Eats) is its own order, so two orders from one app show side by side.
+- iPhone Live Activities that macOS shows in the menu bar are mirrored too. A delivery or ride app's Live
+  Activity sets its order's ETA, so the countdown follows the app when the order runs late or early;
+  apps without one fall back to the ETA in their notifications. When the app ends its Live Activity after
+  the arrival time, the order shows as delivered.
+- **Arrival alert:** 5 minutes before a delivery or ride arrives, the island pops a banner with a sound, once
+  per order (again only if it's delayed past the lead time and comes close again). In a ride it tells you
+  when the drop-off is near. When the app's own notification says it's close, that notification (with its
+  OTP) is the alert. Change the minutes or turn it off in *Settings › iPhone & Notifications*.
 - iPhone-only Shortcuts can run on the iPhone through iPhone Mirroring.
 
 ## Meetings, microphone & camera

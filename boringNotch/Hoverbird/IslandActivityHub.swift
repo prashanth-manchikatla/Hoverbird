@@ -234,8 +234,14 @@ final class IslandActivityHub: ObservableObject {
         if let agent = ai.attention, Defaults[.aiAttentionInIsland] { live.append(.aiAttention(agent.id)) }
         if timers.activeTimerCount > 0 { live.append(.timer) }
         if FocusManager.shared.isActive { live.append(.focus) }
-        if let order = OrderTracker.shared.primaryOrder { live.append(.order(order.id)) }
-        if let la = IPhoneLiveActivityMirror.shared.primary { live.append(.iPhoneActivity(la.id)) }
+        let order = OrderTracker.shared.primaryOrder
+        if let order { live.append(.order(order.id)) }
+        // The Live Activity the shown order follows is already on screen as that order: show the next
+        // one instead (a ride beside a Swiggy order, or a score).
+        let shown = order?.liveActivityID
+        if let la = IPhoneLiveActivityMirror.shared.activities.first(where: { $0.id != shown }) {
+            live.append(.iPhoneActivity(la.id))
+        }
         if let soon = UpcomingEventMonitor.shared.upcoming { live.append(.calendarSoon(soon.id)) }
         if timers.isStopwatchActive { live.append(.stopwatch) }
         if !ai.workingAgents.isEmpty, Defaults[.aiWorkingInIsland] { live.append(.aiWorking) }
