@@ -55,6 +55,13 @@ struct OrderActivity: Identifiable, Equatable {
     var etaIsDeadline = false
     /// A ride that has picked you up: its ETA is the drop-off.
     var isTrip = false
+    /// The step the order is at, finer than `stage` ("Delivery partner at the restaurant").
+    var step: OrderStep? = nil
+
+    /// How this app's orders go (food, quick commerce, ride, parcel, shipment).
+    var kind: OrderKind { OrderKind.of(category: category, name: appName, source: source) }
+    /// The step shown: the one an update named, or what the stage means.
+    var shownStep: OrderStep { step ?? OrderStep.standard(for: stage, kind: kind, trip: isTrip) }
 
     enum ETASource: Equatable { case notification, liveActivity }
 
@@ -83,6 +90,17 @@ final class OrderTracker: ObservableObject {
     private var liveSeen: [UUID: Date] = [:]
     /// Since when an order's Live Activity has been missing from the menu bar.
     private var liveGone: [UUID: Date] = [:]
+    /// The step each order's last banner told (its notification, its arrival alert, a step banner).
+    private var announcedStep: [UUID: OrderStep] = [:]
+    /// Orders whose Live Activity moved to a new step, with when its banner shows: a little later, so
+    /// the app's own notification for that step, which usually comes at the same time, shows alone.
+    private var pendingSteps: [UUID: Date] = [:]
+    private var stepTimer: Timer?
+    static let stepBannerDelay: TimeInterval = 6
+    /// Live Activities whose order was closed: not followed again while they stay on the iPhone.
+    private var dismissedLiveActivities: Set<String> = []
+    /// Where order banners go (tests catch them here); nil: the island.
+    var bannerSink: ((IslandBanner) -> Void)?
     /// A Live Activity's ETA counts as live for this long after it was last read; until then a
     /// notification's "in 20 min" doesn't overwrite it.
     static let liveETAFreshness: TimeInterval = 90
@@ -91,9 +109,31 @@ final class OrderTracker: ObservableObject {
     /// "Arriving in 12 mins" is still on the way: the stage turns to Arriving within this time.
     static let arrivingWithin: TimeInterval = 5 * 60
 
-    /// The order shown in the compact island.
-    var primaryOrder: OrderActivity? {
-        orders.first { $0.stage != .delivered || Date().timeIntervalSince($0.updated) < 300 }
+    /// The order shown in the compact island: the one arriving soonest.
+    var primaryOrder: OrderActivity? { ordersByUrgency.first }
+
+    /// The orders the island shows, most urgent first: those still on their way before delivered ones
+    /// (shown for 5 minutes), then the soonest ETA, then the latest update.
+    var ordersByUrgency: [OrderActivity] { Self.byUrgency(orders, now: Date()) }
+
+    /// The order the last notification that `ingest` took belonged to (for its banner).
+    private(set) var lastIngestedOrderID: UUID?
+
+    nonisolated static func byUrgency(_ orders: [OrderActivity], now: Date) -> [OrderActivity] {
+        orders.enumerated()
+            .filter { $0.element.stage != .delivered || now.timeIntervalSince($0.element.updated) < 300 }
+            .sorted { a, b in
+                let (x, y) = (a.element, b.element)
+                let (xActive, yActive) = (x.stage != .delivered, y.stage != .delivered)
+                if xActive != yActive { return xActive }
+                switch (x.eta, y.eta) {
+                case let (first?, second?) where first != second: return first < second
+                case (.some, nil): return true
+                case (nil, .some): return false
+                default: return a.offset < b.offset  // `orders` is newest first
+                }
+            }
+            .map(\.element)
     }
 
     // App name fragments (lowercased) → category.
@@ -211,12 +251,40 @@ final class OrderTracker: ObservableObject {
     }
 
     private static let strongPhrases = [
-        "out for delivery", "on the way", "on its way", "arriving in", "arriving at", "will arrive",
+        "out for delivery", "on the way", "on its way", "arriving in", "arriving at", "will arrive", "will reach you",
         "is arriving", "picked up your", "order has been", "your order", "delivery partner", "has been delivered",
         "was delivered", "driver is", "your driver", "your ride", "captain is", "valet", "mins away", "min away",
         "minutes away", "is nearby", "reached your", "order is ready", "order placed", "order confirmed",
         "shipped", "dispatched", "out-for-delivery", "track your order", "eta",
     ]
+
+    /// Offers and ads ("50% off your next order", "use code…"): never an order update by themselves.
+    nonisolated private static let promoPhrases = [
+        "% off", "off on", "off your", "flat ₹", "flat rs", "discount", "coupon", "cashback", "use code",
+        "promo", "offers", "special offer", "exclusive offer", "limited offer", "offer ends", "offer valid", "best offer",
+        "free delivery on", "next order", "first order", "limited time", "hurry", "craving",
+        "hungry?", "buy 1 get 1", "bogo", "save ₹", "save up to", "upto ₹", "up to ₹", "sale",
+        "order now", "shop now", "order again", "reorder", "get it delivered", "try now", "download", "just launched",
+        "introducing", "new on ", "explore", "don't miss", "last chance", "ends tonight", "ends today", "deals",
+        "special price", "lowest price", "free item", "on us",
+    ]
+
+    /// Pure (tested): the text reads like an ad. Single words match whole ("sale", not "wholesale").
+    nonisolated static func isPromo(_ text: String) -> Bool {
+        promoPhrases.contains { phrase in
+            guard phrase.allSatisfy({ $0.isLetter }) else { return text.contains(phrase) }
+            return text.range(of: "\\b" + phrase + "\\b", options: .regularExpression) != nil
+        }
+    }
+
+    /// Pure (tested): a title that asks ("Hungry?", "Heading to the airport?") is an ad's or a survey's;
+    /// an order update tells.
+    nonisolated static func isQuestion(_ title: String) -> Bool {
+        title.range(of: #"^\W*[^.!?\n]{1,60}\?\W*$"#, options: .regularExpression) != nil
+    }
+
+    /// Order words an ad uses too ("your order", "eta" inside "beta"…): not enough to make an ad an update.
+    private static let genericStrongPhrases: Set<String> = ["your order", "eta", "track your order"]
 
     private static let weakWords = [
         "order", "delivery", "delivered", "rider", "driver", "pickup", "picked", "arriving", "arrived",
@@ -248,6 +316,7 @@ final class OrderTracker: ObservableObject {
         let strong = Self.strongPhrases.contains { Self.matches(text, $0) } || extra.contains { text.contains($0) || app.contains($0) }
         let weakHits = Self.weakWords.filter { Self.matches(text, $0) }.count
         guard service != nil || strong || weakHits >= 2 else { return false }
+        let promo = (Self.isPromo(text) || Self.isQuestion(note.title)) && !extra.contains(where: { text.contains($0) })
         let source = service?.source ?? app
         let name = service?.name ?? note.appName
         // A known app that isn't talking about an order (a promo: "Try Uber Eats, 50% off") never
@@ -259,10 +328,38 @@ final class OrderTracker: ObservableObject {
         }
 
         let category = service?.category ?? Self.guessCategory(text)
+        let kind = OrderKind.of(category: category, name: name, source: source)
         var eta = Self.eta(from: text, now: now)
-        let parsed = Self.stage(from: text)
+        // The step from each line on its own ("will be…" in the title doesn't run into the body).
+        let stepText = (note.title + "\n" + note.body).lowercased()
+        let detected = OrderStep.refined(OrderStep.detect(stepText, kind: kind), text: stepText, kind: kind, eta: eta, now: now)
+        let reassigned = OrderStep.isReassignment(stepText)
+        // An ad ("Try Uber Eats today – 50% off your next order") never starts an order or shows in the
+        // app's colours, even with order words in it. One that also tells the step of an order the app
+        // has is that order's update; one that says it ended ("Delivered! Use code…") ends it, shown plain.
+        // A first update with an ad under it ("Order placed!" / "Get 20% off your next order") starts its
+        // order when its title alone tells the step; its banner leaves the ad out.
+        if promo {
+            guard let step = detected else { return false }
+            let index = Self.matchingOrder(in: orders, name: name, source: source, specific: service?.isSpecific ?? false,
+                                           excluding: { $0.stage == .delivered })
+            if step.isEnd {
+                if let index {
+                    var order = orders[index]
+                    Self.advanceStep(&order, to: step)
+                    order.updated = now
+                    orders[index] = order
+                }
+                return false
+            }
+            let title = note.title.lowercased()
+            let titleTells = OrderStep.detect(title, kind: kind).map { !$0.isEnd } == true
+                && !Self.isPromo(title) && !Self.isQuestion(note.title)
+            guard index != nil || titleTells else { return false }
+        }
+        let parsed = detected?.stage ?? Self.stage(from: text)
         if parsed == .delivered { eta = nil }
-        let stage = Self.refinedStage(parsed, text: text, eta: eta, now: now)
+        let stage = detected?.stage ?? Self.refinedStage(parsed, text: text, eta: eta, now: now)
         let trip = category == .ride && Self.isTrip(text)
         let deadline = Self.isDeadline(text)
 
@@ -280,6 +377,13 @@ final class OrderTracker: ObservableObject {
             if service?.isNamedInText == true { (order.appName, order.category) = (name, category) }
             // Don't let a stray "order placed" reminder move a delivery backwards.
             Self.advance(&order, to: stage, trip: trip)
+            let before = order.step
+            Self.advanceStep(&order, to: detected, restart: reassigned)
+            if reassigned, order.step != before {
+                // Another driver: the old one's time and alert are gone.
+                arrivalAlerted[order.id] = nil
+                if eta == nil { order.eta = nil }
+            }
             order.headline = note.title
             order.detail = note.body
             if order.stage == .delivered {
@@ -297,11 +401,17 @@ final class OrderTracker: ObservableObject {
                 orders.insert(order, at: 0)
             }
         } else {
+            // A new order only from an update that says what an order is doing: not from an app's other
+            // notifications that happen to use order words.
+            guard detected != nil || Self.strongPhrases.contains(where: {
+                !Self.genericStrongPhrases.contains($0) && Self.matches(text, $0)
+            }) || extra.contains(where: { text.contains($0) }) else { return false }
             let order = OrderActivity(
                 id: UUID(), appName: name, bundleID: note.bundleID, category: category,
                 stage: stage ?? .placed, headline: note.title, detail: note.body, eta: eta,
                 updated: now, isFromIPhone: note.isFromIPhone,
-                source: source, etaIsDeadline: deadline, isTrip: trip)
+                source: source, etaIsDeadline: deadline, isTrip: trip,
+                step: detected ?? OrderStep.standard(for: stage ?? .placed, kind: kind, trip: trip))
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 orders.insert(order, at: 0)
             }
@@ -309,7 +419,13 @@ final class OrderTracker: ObservableObject {
         // NotificationMirror shows this notification's own banner when this returns. If it's what
         // brings the order within the alert time, that banner is the alert (it may carry the OTP):
         // only the sound plays. Other orders' alerts come from their timer.
-        if let order = orders.first { markArrivalAlertIfDue(order, now: now) }  // just moved to the top
+        if let order = orders.first {  // just moved to the top
+            markArrivalAlertIfDue(order, now: now)
+            // This notification's banner tells this step: no step banner for it from the Live Activity.
+            announcedStep[order.id] = order.shownStep
+            pendingSteps[order.id] = nil
+        }
+        lastIngestedOrderID = orders.first?.id
         scheduleArrivalCheck(now: now)
         return true
     }
@@ -335,6 +451,34 @@ final class OrderTracker: ObservableObject {
         if let stage, stage >= order.stage || stage == .delivered { order.stage = stage }
     }
 
+    /// Moves an order to the step an update named: forward only, except to Delivered or Cancelled,
+    /// and back to the search or a new partner when the driver or partner is replaced (`restart`) before
+    /// the pickup. With no step named, the step is what the (possibly new) stage means. The stage
+    /// follows the step.
+    static func advanceStep(_ order: inout OrderActivity, to detected: OrderStep?, restart: Bool = false) {
+        let current = order.step
+        let candidate = detected ?? OrderStep.standard(for: order.stage, kind: order.kind, trip: order.isTrip)
+        guard let current else {
+            order.step = candidate
+            return
+        }
+        if restart, candidate == .searching || candidate == .partnerAssigned, candidate < current, !current.isEnd,
+           current < (order.kind == .ride ? .onTrip : .pickedUp) {
+            order.step = candidate
+            order.stage = candidate.stage
+            return
+        }
+        // A missed delivery comes again: out for delivery, arriving, at your door.
+        let again = current == .attempted && [.onTheWay, .arriving, .arrived].contains(candidate)
+        guard current != candidate, candidate > current || candidate.isEnd || again, !current.isEnd || candidate.isEnd else { return }
+        order.step = candidate
+        if candidate.stage != order.stage {
+            order.stage = candidate.stage
+            if order.stage == .delivered { order.eta = nil }
+        }
+        if candidate == .onTrip || candidate == .nearDropOff { order.isTrip = true }
+    }
+
     /// Pure (tested): "Arriving in 12 mins" isn't Arriving yet, which starts a few minutes out: it's
     /// what the rest of the text says ("being prepared"), or on the way.
     static func refinedStage(_ stage: OrderActivity.Stage?, text: String = "", eta: Date?, now: Date) -> OrderActivity.Stage? {
@@ -345,9 +489,10 @@ final class OrderTracker: ObservableObject {
     }
 
     /// Pure (tested): a ride's text once it has picked you up ("On trip", "Drop-off at 8:40 PM").
-    static func isTrip(_ text: String) -> Bool {
+    nonisolated static func isTrip(_ text: String) -> Bool {
         let lower = text.lowercased()
-        let trip = ["on trip", "trip started", "ride started", "trip in progress", "enjoy your ride",
+        let trip = ["on trip", "trip started", "ride started", "trip has started", "ride has started", "started your trip",
+                    "started your ride", "trip in progress", "ride in progress", "enjoy your ride", "enjoy the ride",
                     "heading to your destination", "on the way to your destination", "reach your destination",
                     "reaching your destination", "towards your destination"]
         if trip.contains(where: { lower.contains($0) }) { return true }
@@ -368,19 +513,25 @@ final class OrderTracker: ObservableObject {
     /// ride app becomes (or updates) that app's order, and its text sets the ETA. Called on every
     /// refresh of IPhoneLiveActivityMirror (every few seconds while one is live).
     func ingestLiveActivities(_ activities: [MirroredLiveActivity], now: Date = Date()) {
+        // A closed order's activity that has ended can come back as a new order.
+        if !dismissedLiveActivities.isEmpty { dismissedLiveActivities.formIntersection(activities.map(\.id)) }
         // Nothing live and nothing that was: the usual case, every 20 s. Nothing to do.
         if activities.isEmpty, !orders.contains(where: { $0.liveActivityID != nil }) { return }
         var next = orders
         var changed = false
         /// Orders that followed an activity in this read: each follows one activity.
         var claimed = Set<UUID>()
-        for activity in activities {
+        for activity in activities where !dismissedLiveActivities.contains(activity.id) {
             let text = ([activity.title, activity.detail] + activity.allText).joined(separator: " ").lowercased()
             guard let service = Self.service(appName: activity.appName, text: text, nameInText: true) else { continue }
             var eta = Self.liveActivityETA(from: text, now: now)
-            let parsed = Self.stage(from: text)
+            let kind = OrderKind.of(category: service.category, name: service.name, source: service.source)
+            let stepText = ([activity.title, activity.detail] + activity.allText).joined(separator: "\n").lowercased()
+            let detected = OrderStep.refined(OrderStep.detect(stepText, kind: kind), text: stepText, kind: kind, eta: eta, now: now)
+            let reassigned = OrderStep.isReassignment(stepText)
+            let parsed = detected?.stage ?? Self.stage(from: text)
             if parsed == .delivered { eta = nil }  // "Delivered in 9 mins" is how long it took.
-            let stage = Self.refinedStage(parsed, text: text, eta: eta, now: now)
+            let stage = detected?.stage ?? Self.refinedStage(parsed, text: text, eta: eta, now: now)
             let trip = service.category == .ride && Self.isTrip(text)
             let deadline = Self.isDeadline(text)
             // Not an order already following another activity in this read, and not a delivered
@@ -401,6 +552,12 @@ final class OrderTracker: ObservableObject {
                 var order = next[index]
                 if service.isNamedInText { (order.appName, order.category) = (service.name, service.category) }
                 Self.advance(&order, to: stage, trip: trip)
+                let before = order.step
+                Self.advanceStep(&order, to: detected, restart: reassigned)
+                if reassigned, order.step != before {
+                    arrivalAlerted[order.id] = nil
+                    if eta == nil { order.eta = nil }
+                }
                 if order.stage == .delivered {
                     order.eta = nil
                 } else if let eta {
@@ -429,7 +586,8 @@ final class OrderTracker: ObservableObject {
                     stage: stage ?? .onTheWay, headline: activity.title, detail: activity.detail, eta: eta,
                     updated: now, isFromIPhone: true,
                     etaSource: eta == nil ? .notification : .liveActivity,
-                    liveActivityID: activity.id, source: service.source, etaIsDeadline: deadline, isTrip: trip)
+                    liveActivityID: activity.id, source: service.source, etaIsDeadline: deadline, isTrip: trip,
+                    step: detected ?? OrderStep.standard(for: stage ?? .onTheWay, kind: kind, trip: trip))
                 next.insert(order, at: 0)
                 claimed.insert(order.id)
                 liveSeen[order.id] = now
@@ -450,6 +608,7 @@ final class OrderTracker: ObservableObject {
             var order = next[index]
             order.liveActivityID = nil
             if order.stage != .delivered, let eta = order.eta, eta <= now {
+                Self.advanceStep(&order, to: .delivered)
                 order.stage = .delivered
                 order.eta = nil
             }
@@ -461,6 +620,69 @@ final class OrderTracker: ObservableObject {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { orders = next }
         }
         checkArrivalAlerts(now: now)
+        queueStepBanners(for: claimed, now: now)
+    }
+
+    // MARK: - A banner for each step
+
+    /// Orders whose Live Activity shows a step no banner told yet get one, a little later (see
+    /// `pendingSteps`). An order first seen already delivered gets none.
+    private func queueStepBanners(for ids: Set<UUID>, now: Date) {
+        for order in orders where ids.contains(order.id) {
+            let step = order.shownStep
+            guard announcedStep[order.id] != step, pendingSteps[order.id] == nil else { continue }
+            if announcedStep[order.id] == nil, step.isEnd {
+                announcedStep[order.id] = step
+                continue
+            }
+            pendingSteps[order.id] = now.addingTimeInterval(Self.stepBannerDelay)
+        }
+        scheduleStepBanners(now: now)
+    }
+
+    private func scheduleStepBanners(now: Date) {
+        stepTimer?.invalidate()
+        stepTimer = nil
+        guard let due = pendingSteps.values.min() else { return }
+        let timer = Timer(timeInterval: max(0.5, due.timeIntervalSince(now)), repeats: false) { _ in
+            MainActor.assumeIsolated { OrderTracker.shared.showStepBanners() }
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        stepTimer = timer
+    }
+
+    /// Shows the step banners that are due: the step in the app's colours, what the app said under it.
+    /// When the step also brings the order within the alert time, it's the arrival alert too (its sound).
+    func showStepBanners(now: Date = Date()) {
+        for (id, due) in pendingSteps where due <= now {
+            pendingSteps[id] = nil
+            guard let order = orders.first(where: { $0.id == id }) else { continue }
+            let step = order.shownStep
+            guard announcedStep[id] != step else { continue }
+            announcedStep[id] = step
+            guard Defaults[.orderStepAlerts] else { continue }
+            var sound = false
+            if Defaults[.orderArrivalAlertEnabled], Self.alertsOnArrival(order), let eta = order.eta {
+                let lead = max(1, Defaults[.orderArrivalAlertMinutes])
+                if Self.arrivalAlertDue(eta: eta, now: now, leadMinutes: lead),
+                   arrivalAlerted[id].map({ Self.shouldAlertAgain(previousETA: $0, newETA: eta, leadMinutes: lead) }) ?? true {
+                    arrivalAlerted[id] = eta
+                    sound = Defaults[.orderArrivalAlertSound]
+                }
+            }
+            showBanner(IslandBanner(
+                appName: order.appName, bundleID: order.bundleID,
+                title: step.label(kind: order.kind, appName: order.appName),
+                body: order.headline, isFromIPhone: order.isFromIPhone,
+                symbol: step.symbol(kind: order.kind), orderID: order.id))
+            if sound { NSSound(named: "Glass")?.play() }
+        }
+        scheduleStepBanners(now: now)
+    }
+
+    private func showBanner(_ banner: IslandBanner) {
+        if let bannerSink { bannerSink(banner) } else { IslandActivityHub.shared.showBanner(banner) }
     }
 
     /// Live Activities aren't read any more (mirroring or order tracking turned off): orders stop
@@ -528,7 +750,7 @@ final class OrderTracker: ObservableObject {
         }
         // "hh:mm": a clock time if it falls in the next 3 hours, else an "mm:ss" countdown. After
         // "by" or "at" it's always a clock time, in 12-hour form too ("by 7:45" at 7 PM is 7:45 PM).
-        if let match = lower.range(of: #"\b(\d{1,2}):(\d{2})\b"#, options: .regularExpression) {
+        if let match = firstClock(in: lower, #"\b(\d{1,2}):(\d{2})\b"#) {
             let parts = lower[match].split(separator: ":").compactMap { Int($0) }
             guard parts.count == 2, parts[1] < 60 else { return nil }
             let before = String(lower[..<match.lowerBound].suffix(12))
@@ -583,7 +805,8 @@ final class OrderTracker: ObservableObject {
     /// Pure (tested): whether this order gets an arrival alert at all. A shipment's "by 9 PM" is the end
     /// of a delivery window, not an arrival time.
     nonisolated static func alertsOnArrival(_ order: OrderActivity) -> Bool {
-        order.stage != .delivered && !(order.category == .package && order.etaIsDeadline)
+        order.stage != .delivered && order.shownStep != .arrived && order.shownStep != .attempted
+            && !(order.category == .package && order.etaIsDeadline)
     }
 
     /// The arrival alert for an order whose notification banner is on screen: the sound, and no
@@ -606,6 +829,7 @@ final class OrderTracker: ObservableObject {
         if arrivalAlerted.keys.contains(where: { !ids.contains($0) }) { arrivalAlerted = arrivalAlerted.filter { ids.contains($0.key) } }
         if liveSeen.keys.contains(where: { !ids.contains($0) }) { liveSeen = liveSeen.filter { ids.contains($0.key) } }
         if liveGone.keys.contains(where: { !ids.contains($0) }) { liveGone = liveGone.filter { ids.contains($0.key) } }
+        if announcedStep.keys.contains(where: { !ids.contains($0) }) { announcedStep = announcedStep.filter { ids.contains($0.key) } }
         defer { scheduleArrivalCheck(now: now) }
         guard Defaults[.orderArrivalAlertEnabled] else { return }
         let lead = max(1, Defaults[.orderArrivalAlertMinutes])
@@ -614,13 +838,15 @@ final class OrderTracker: ObservableObject {
             if let previous = arrivalAlerted[order.id],
                !Self.shouldAlertAgain(previousETA: previous, newETA: eta, leadMinutes: lead) { continue }
             arrivalAlerted[order.id] = eta
+            announcedStep[order.id] = order.shownStep
+            pendingSteps[order.id] = nil
             let minutes = max(1, Int((eta.timeIntervalSince(now) / 60).rounded(.up)))
-            IslandActivityHub.shared.showBanner(IslandBanner(
+            showBanner(IslandBanner(
                 appName: order.appName, bundleID: order.bundleID,
                 title: Self.arrivalAlertTitle(appName: order.appName, category: order.category, minutes: minutes,
                                               trip: order.isTrip),
                 body: order.headline, isFromIPhone: order.isFromIPhone,
-                symbol: Self.symbol(for: order.category)))
+                symbol: Self.symbol(for: order.category), orderID: order.id))
             if Defaults[.orderArrivalAlertSound] { NSSound(named: "Glass")?.play() }
         }
     }
@@ -652,10 +878,13 @@ final class OrderTracker: ObservableObject {
     }
 
     func dismiss(_ order: OrderActivity) {
+        if let live = (orders.first { $0.id == order.id } ?? order).liveActivityID { dismissedLiveActivities.insert(live) }
         withAnimation { orders.removeAll { $0.id == order.id } }
         arrivalAlerted[order.id] = nil
         liveSeen[order.id] = nil
         liveGone[order.id] = nil
+        announcedStep[order.id] = nil
+        pendingSteps[order.id] = nil
         scheduleArrivalCheck(now: Date())
     }
 
@@ -664,6 +893,9 @@ final class OrderTracker: ObservableObject {
         arrivalAlerted.removeAll()
         liveSeen.removeAll()
         liveGone.removeAll()
+        announcedStep.removeAll()
+        pendingSteps.removeAll()
+        dismissedLiveActivities.removeAll()
         scheduleArrivalCheck(now: Date())
     }
 
@@ -683,22 +915,29 @@ final class OrderTracker: ObservableObject {
         }
     }
 
-    /// Short trailing text for the compact island.
+    /// Short trailing text for the compact island: the time left, or the step in a word.
     static func compactText(for order: OrderActivity, now: Date = Date()) -> String {
-        if order.stage == .delivered { return order.category == .ride ? "Done" : "Delivered" }
-        if let eta = order.eta {
+        let step = order.shownStep
+        if order.stage == .delivered || step.isEnd {
+            if step == .cancelled { return "Cancelled" }
+            return order.category == .ride ? "Done" : "Delivered"
+        }
+        if let eta = order.eta, step != .arrived {
             let minutes = Int((eta.timeIntervalSince(now) / 60).rounded(.up))
             if minutes <= 0 { return "Now" }
             if minutes < 60 { return "\(minutes) min" }
             return Self.timeFormatter.string(from: eta)
         }
-        switch order.stage {
-        case .placed: return "Placed"
-        case .preparing: return order.category == .ride ? "Assigned" : "Preparing"
-        case .onTheWay: return "On way"
-        case .arriving: return "Arriving"
-        case .delivered: return "Done"
-        }
+        return step.shortLabel(kind: order.kind)
+    }
+
+    /// When the compact text changes: now, then each whole minute before the ETA.
+    static func compactTextChanges(for order: OrderActivity, now: Date) -> [Date] {
+        guard let eta = order.eta, eta > now else { return [now] }
+        let whole = min(Int(eta.timeIntervalSince(now) / 60), 180)
+        return [now] + stride(from: whole, through: 0, by: -1)
+            .map { eta.addingTimeInterval(-Double($0) * 60) }
+            .filter { $0 > now }
     }
 
     // MARK: - Parsing
@@ -768,8 +1007,12 @@ final class OrderTracker: ObservableObject {
         let after = text[match.upperBound...].prefix(6).trimmingCharacters(in: .whitespaces)
         if after.hasPrefix("ago") { return true }
         let before = String(text[..<match.lowerBound].suffix(24)).trimmingCharacters(in: .whitespaces)
-        return before.range(of: #"\b(?:waiting|waited|for|since|took|taken|spent|delayed by|late by)$"#,
-                            options: .regularExpression) != nil
+        if before.range(of: #"\b(?:waiting|waited|for|since|took|taken|spent|delayed by|late by)$"#,
+                        options: .regularExpression) != nil { return true }
+        // How long it took: "<name> reached your location in 35 minutes", "Order arrived in 10 minutes".
+        let sentence = String(text[..<match.lowerBound].suffix(48)).trimmingCharacters(in: .whitespaces)
+        return sentence.range(of: #"\b(?:reached|arrived|delivered|came)\b(?:(?!will|arriv|reach)[^.!?\n,]){0,30}\bin$"#,
+                              options: .regularExpression) != nil
     }
 
     static func eta(from rawText: String, now: Date = Date()) -> Date? {
@@ -790,9 +1033,9 @@ final class OrderTracker: ObservableObject {
             let numbers = text[match].components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
             if let hours = numbers.first, hours > 0, hours < 24 { return now.addingTimeInterval(TimeInterval(hours * 3600)) }
         }
-        // "by 7:45 pm", "by 9 pm" without minutes, "7:45 · pm" from two labels.
-        if let match = text.range(of: #"(\d{1,2}):(\d{2})(?:\s*[·•,]?\s*(am|pm)\b)?"#, options: .regularExpression)
-            ?? text.range(of: #"\b(\d{1,2})\s*(am|pm)\b"#, options: .regularExpression) {
+        // "by 7:45 pm", "by 9 pm" without minutes, "7:45 · pm" from two labels; not "placed at 11:06 am".
+        if let match = firstClock(in: text, #"(\d{1,2}):(\d{2})(?:\s*[·•,]?\s*(am|pm)\b)?"#)
+            ?? firstClock(in: text, #"(?<![:\d])\b(\d{1,2})\s*(am|pm)\b"#) {
             let token = String(text[match])
             let digits = token.components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
             guard let first = digits.first, first <= 24, (digits.count == 1 ? true : digits[1] < 60) else { return nil }
@@ -814,6 +1057,24 @@ final class OrderTracker: ObservableObject {
             return dates.min()
         }
         return nil
+    }
+
+    /// The first clock time matching `pattern` that isn't when something already happened.
+    private static func firstClock(in text: String, _ pattern: String) -> Range<String.Index>? {
+        var searchRange = text.startIndex..<text.endIndex
+        while let match = text.range(of: pattern, options: .regularExpression, range: searchRange) {
+            if !isPastEvent(text, match) { return match }
+            searchRange = match.upperBound..<text.endIndex
+        }
+        return nil
+    }
+
+    /// Pure (tested): the time at `match` is when something happened, not when it will: Zomato's
+    /// "Order placed at 11:06 AM", "Arrived at 11:38 AM", "Delivered at 1:13 PM".
+    static func isPastEvent(_ text: String, _ match: Range<String.Index>) -> Bool {
+        let before = String(text[..<match.lowerBound].suffix(28))
+        return before.range(of: #"\b(?:placed|ordered|arrived|delivered|booked|picked up|confirmed|accepted|reached|started|completed|paid|received|cancell?ed|canceled|dispatched|shipped|packed)\s+(?:at|on)\s*:?\s*$"#,
+                            options: .regularExpression) != nil
     }
 
     static let timeFormatter: DateFormatter = {

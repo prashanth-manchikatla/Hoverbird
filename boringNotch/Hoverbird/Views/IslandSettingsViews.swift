@@ -1093,13 +1093,15 @@ struct IPhoneNotificationSettings: View {
                     }
                 }
                 Defaults.Toggle("Track orders, deliveries & rides from notifications and Live Activities", key: .orderTrackingEnabled)
+                Defaults.Toggle("Show each order update (preparing, picked up, out for delivery…)", key: .orderStepAlerts)
                 Defaults.Toggle("Alert me before a delivery or ride arrives", key: .orderArrivalAlertEnabled)
                 if arrivalAlert {
                     Stepper("Alert \(arrivalMinutes) min before", value: $arrivalMinutes, in: 1...30)
                     Defaults.Toggle("Play a sound with the alert", key: .orderArrivalAlertSound)
                 }
                 ForEach(orders.orders) { order in
-                    Label("\(order.appName): \(order.stage.label)", systemImage: OrderTracker.symbol(for: order.category))
+                    Label("\(order.appName): \(order.shownStep.label(kind: order.kind, appName: order.appName))",
+                          systemImage: order.shownStep.symbol(kind: order.kind))
                 }
                 HStack {
                     TextField("Extra keyword or app to treat as an order", text: $newKeyword)

@@ -118,51 +118,7 @@ private struct OrderCard: View {
     let order: OrderActivity
 
     var body: some View {
-        LiveCard(width: 210, tint: order.tint) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    OrderBadge(order: order, size: 18)
-                    Text(order.appName).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    if order.isFromIPhone {
-                        Image(systemName: "iphone.gen3").font(.system(size: 9, weight: .semibold)).foregroundStyle(.gray)
-                    }
-                    Spacer(minLength: 0)
-                    Button { OrderTracker.shared.dismiss(order) } label: {
-                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.gray)
-                    }
-                    .buttonStyle(.plain)
-                }
-                StageBar(stage: order.stage, tint: order.tint)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(order.stage.label).font(.system(size: 13, weight: .bold)).foregroundStyle(order.tint)
-                    Spacer()
-                    TimelineView(.everyMinute) { context in
-                        Text(OrderTracker.compactText(for: order, now: context.date))
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white)
-                    }
-                }
-                Text(order.detail.isEmpty ? order.headline : order.detail)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(2)
-            }
-        }
-    }
-}
-
-private struct StageBar: View {
-    let stage: OrderActivity.Stage
-    let tint: Color
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(OrderActivity.Stage.allCases, id: \.rawValue) { s in
-                Capsule()
-                    .fill(s <= stage ? tint : Color.white.opacity(0.15))
-                    .frame(height: 4)
-            }
-        }
+        OrderThemedCard(order: order) { OrderTracker.shared.dismiss(order) }
     }
 }
 

@@ -39,8 +39,9 @@ private func withCleanTracker(_ body: (OrderTracker) -> Void) {
     let tracker = OrderTracker.shared
     let alertsWere = Defaults[.orderArrivalAlertEnabled]
     Defaults[.orderArrivalAlertEnabled] = false
+    tracker.bannerSink = { _ in }  // banners stay in the test
     tracker.dismissAll()
-    defer { tracker.dismissAll(); Defaults[.orderArrivalAlertEnabled] = alertsWere }
+    defer { tracker.dismissAll(); tracker.bannerSink = nil; Defaults[.orderArrivalAlertEnabled] = alertsWere }
     body(tracker)
 }
 
@@ -366,7 +367,7 @@ let orderArrivalTests = TestSuite("Order arrival", [
             let now = Date()
             expect(tracker.ingest(notification("Zomato", "Your order has been delivered", "Enjoy your meal", at: now), now: now))
             expectEqual(tracker.orders.first?.stage, .delivered)
-            expect(tracker.ingest(notification("Zomato", "Hungry again?", "Your food will reach you in 25 mins",
+            expect(tracker.ingest(notification("Zomato", "Order update", "Your food will reach you in 25 mins",
                                                at: now.addingTimeInterval(600)), now: now.addingTimeInterval(600)))
             expectEqual(tracker.orders.count, 2, "a new order")
             expectEqual(seconds(tracker.orders.first?.eta, from: now), 600 + 25 * 60)

@@ -106,7 +106,7 @@ Snap the front window into halves, thirds, quarters and more — from the island
 <td width="50%" valign="top">
 
 ### 🔔 Notifications, iPhone included
-Notification banners — including your iPhone's — land in the island. Read them in full, copy a one-time code with one tap, open or clear them; order and ride updates become a live activity with an ETA. Hoverbird keeps Slack (and other chat apps you pick) running hidden, so their messages arrive even with the app closed.
+Notification banners — including your iPhone's — land in the island. Read them in full, copy a one-time code with one tap, open or clear them; order and ride updates become a live activity in the app's own colours, with an ETA and a banner for each step. Hoverbird keeps Slack (and other chat apps you pick) running hidden, so their messages arrive even with the app closed.
 
 </td>
 </tr>
