@@ -39,6 +39,9 @@ final class AskPresence: ObservableObject {
     @Published fileprivate(set) var typing = false
     /// Nothing typed yet: the field still shows its placeholder.
     @Published private(set) var draftEmpty = true
+    /// What's typed, shown by the field itself when the text layer on it can't be seen there (AskFieldEditor
+    /// checks); nil while the text layer shows it, as it should.
+    @Published private(set) var fieldText: String?
     /// Each Home field on screen (one per island), to put the caret in.
     private var anchors: [WeakAnchor] = []
 
@@ -48,6 +51,10 @@ final class AskPresence: ObservableObject {
         if draftEmpty != empty { draftEmpty = empty }
     }
 
+    func setFieldText(_ text: String?) {
+        if fieldText != text { fieldText = text }
+    }
+
     func register(_ anchor: AskAnchor) {
         anchors.removeAll { $0.anchor == nil || $0.anchor === anchor }
         anchors.append(WeakAnchor(anchor: anchor))
@@ -55,7 +62,7 @@ final class AskPresence: ObservableObject {
 
     /// Where a Home field is on screen (the one on the pointer's screen first), if one shows.
     func fieldFrame() -> NSRect? {
-        let frames = anchors.compactMap { $0.anchor?.screenFrame }.filter { $0.width > 60 && $0.height > 10 }
+        let frames = anchors.compactMap { $0.anchor?.shownScreenFrame }.filter { $0.width > 60 && $0.height > 10 }
         if let screen = NSScreen.underPointer, let here = frames.first(where: { screen.frame.intersects($0) }) { return here }
         return frames.first
     }

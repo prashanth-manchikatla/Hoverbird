@@ -5,7 +5,8 @@
 //  The Ask field at the bottom of Home, under the player. Home grows by the field's row
 //  (askHomeFieldRowHeight, sizing/matters.swift), so the player, its controls and its card keep their
 //  size and place; other sections keep their height. Click it and type right there: the caret and your
-//  words show in the field (AskFieldEditor lies on it while you type), and the answer shows in the island.
+//  words show in the field (AskFieldEditor lies on it while you type, and checks that they can be seen:
+//  if not, the field shows your words itself), and the answer shows in the island.
 //  A tap of Right Option puts the caret here too. Settings › AI & Voice › Ask
 //  Hoverbird can hide the field; it still shows while you type.
 //
@@ -50,12 +51,21 @@ struct AskHomeField: View {
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: Self.iconWidth)
                     .foregroundStyle(Color.white.opacity(typing || hovering ? 0.85 : 0.5))
-                // While you type, your words show here instead (from the text layer on top).
-                Text("Ask Hoverbird anything…")
-                    .font(.system(size: Self.fontSize))
-                    .lineLimit(1)
-                    .foregroundStyle(Color.white.opacity(hovering && !typing ? 0.85 : 0.5))
-                    .opacity(typing && !ask.draftEmpty ? 0 : 1)
+                // While you type, your words show here instead: from the text layer on top, or, when that
+                // can't be seen (AskFieldEditor checks), from the field itself.
+                if typing, let typed = ask.fieldText, !typed.isEmpty {
+                    Text(typed)
+                        .font(.system(size: Self.fontSize))
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .foregroundStyle(Color.white.opacity(0.95))
+                } else {
+                    Text("Ask Hoverbird anything…")
+                        .font(.system(size: Self.fontSize))
+                        .lineLimit(1)
+                        .foregroundStyle(Color.white.opacity(hovering && !typing ? 0.85 : 0.5))
+                        .opacity(typing && !ask.draftEmpty ? 0 : 1)
+                }
                 Spacer(minLength: 8)
                 if voiceKey && voiceEnabled && !typing {
                     Label("Hold Right ⌥ to talk", systemImage: "mic.fill")
@@ -89,6 +99,13 @@ final class AskAnchor {
 
     var screenFrame: NSRect? {
         guard let view, let window = view.window else { return nil }
+        return window.convertToScreen(view.convert(view.bounds, to: nil))
+    }
+
+    /// Where it is on screen, only while it can show: in a window that's on screen, not a closed or hidden
+    /// one that's still around (the text layer must lie on the field you see).
+    var shownScreenFrame: NSRect? {
+        guard let view, let window = view.window, window.isVisible, !view.isHiddenOrHasHiddenAncestor else { return nil }
         return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
 }
