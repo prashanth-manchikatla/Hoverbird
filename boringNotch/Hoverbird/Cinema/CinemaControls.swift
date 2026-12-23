@@ -178,6 +178,41 @@ enum CinemaControls {
         return AX.texts(in: element, maxDepth: 3, limit: 2).first
     }
 
+    /// Presses the page's own "Play" button in a browser or web app — the one a service shows over a
+    /// film it opened paused (Netflix's, after the Theater handed the film back at its second). An
+    /// Accessibility press counts as your click, which the page needs to start with sound. Only an
+    /// exact "Play" / "Resume": never a "Play trailer" or a row of titles.
+    nonisolated static func pressPlayButton(pid: pid_t) -> Bool {
+        guard pid != getpid(), AXIsProcessTrusted() else { return false }
+        let app = AX.app(pid: pid)
+        var queue: [AXUIElement] = []
+        for name in [kAXFocusedWindowAttribute as String, kAXMainWindowAttribute as String] {
+            if let value = AX.attribute(app, name), CFGetTypeID(value) == AXUIElementGetTypeID() {
+                queue.append(value as! AXUIElement)
+            }
+        }
+        let deadline = Date().addingTimeInterval(1.5)
+        var index = 0
+        while index < queue.count, index < 4000, Date() < deadline {
+            let element = queue[index]
+            index += 1
+            if AX.role(element) == (kAXButtonRole as String) {
+                if let label = AX.label(element), isPlayLabel(label) {
+                    AX.press(element)
+                    return true
+                }
+                continue
+            }
+            queue += AX.children(element)
+        }
+        return false
+    }
+
+    nonisolated static func isPlayLabel(_ raw: String) -> Bool {
+        let label = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return label == "play" || label == "resume" || label == "play video"
+    }
+
     nonisolated static func isSkipLabel(_ raw: String) -> Bool {
         let label = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         // Seek buttons ("Skip back 10 seconds") are not what we want.

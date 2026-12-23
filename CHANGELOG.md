@@ -8,6 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **"Watch in the Theater?" comes back.** It used to come only the first time a title played, so after leaving
+  the Theater you had to pick a Theater picture in the island to go back. Now it keeps offering while a film or
+  an episode plays outside the Theater, until you say Not now: again 5 minutes after one you didn't answer, sooner
+  when you carry on after a pause, and as soon as you press Play again after leaving the Theater.
+- **The next episode plays in the Theater.** When an episode ended, Netflix counted down and landed on the next
+  one, but it waited there. Now it starts by itself, unless Netflix asks "Are you still watching?".
+- **Netflix carries on where the Theater stopped.** Leaving the Theater left Netflix on the episode you started
+  from, and pressed Play there, so episodes watched in the Theater were sometimes not counted and Continue
+  Watching went back to the old one. Now the app or Safari tab you came from gets the episode and the second you
+  reached: Exit leaves it paused there, closing the mini player carries on playing.
 - **What you type in the Ask field always shows.** Sometimes the words you typed in the Ask field at the bottom of
   Home didn't appear, though Return still asked the right thing. Now the field checks, as you type, that your words
   can be seen; if they can't, it puts them right back, and the field shows them itself until it can.

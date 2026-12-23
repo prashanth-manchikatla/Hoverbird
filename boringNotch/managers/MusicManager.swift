@@ -701,6 +701,20 @@ class MusicManager: ObservableObject {
             await activeController?.seek(to: position)
         }
     }
+    /// The Theater's hand-back: the source app's player to this second, straight through MediaRemote
+    /// (see NowPlayingController.seekDirectly). Other controllers use their own seek.
+    func seekDirectly(to position: TimeInterval) {
+        if let nowPlaying = activeController as? NowPlayingController {
+            nowPlaying.seekDirectly(to: position)
+        } else {
+            seek(to: position)
+        }
+    }
+    /// The app in macOS Now Playing right now, read fresh (Now Playing controller only; nil otherwise).
+    func nowPlayingAppNow() async -> String? {
+        guard let nowPlaying = activeController as? NowPlayingController else { return nil }
+        return await nowPlaying.nowPlayingAppNow()
+    }
     func skip(seconds: TimeInterval) {
         let newPos = min(max(0, elapsedTime + seconds), songDuration)
         seek(to: newPos)

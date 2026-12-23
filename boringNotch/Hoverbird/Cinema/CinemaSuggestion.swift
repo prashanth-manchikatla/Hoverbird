@@ -7,10 +7,12 @@
 //  Hoverbird's full-screen Theater. One click does it: the same title opens there at the same
 //  second and carries on, and the app or tab you were watching in pauses so only one plays.
 //
-//  Quiet by design: only after a few seconds of steady playback, never for trailers, previews or
-//  ads (under 4 minutes), never for YouTube, Apple TV+ or course videos, once per title, and
-//  "Not now" leaves that service alone for an hour. Event-driven — it re-checks only when what's
-//  playing changes, never on a timer.
+//  It keeps asking while you watch outside the Theater, until you say no: left unanswered, it comes
+//  back a few minutes later; it comes back when you carry on after a pause, and when you leave the
+//  Theater and go on watching in the app. "Not now" is the no — that service in that app isn't asked
+//  again for an hour. Quiet otherwise: only after a few seconds of steady playback, never for
+//  trailers, previews or ads (under 4 minutes), never for YouTube, Apple TV+ or course videos.
+//  Event-driven — it re-checks when what's playing changes, plus one wake-up when a reminder is due.
 //
 
 import Combine
@@ -30,6 +32,68 @@ struct TheaterSuggestion: Identifiable, Equatable {
     let bundleID: String
     let title: String
     let platform: String
+}
+
+/// When the offer may come again (pure: CinemaSuggestionTests).
+struct TheaterOfferMemory: Equatable {
+    /// Left unanswered, a title is offered again after this long.
+    nonisolated static let reminder: TimeInterval = 5 * 60
+    /// Carrying on after a pause brings it back sooner — but not within this long of the last one.
+    nonisolated static let afterPause: TimeInterval = 60
+    /// "Not now": that service in that app isn't asked again for this long.
+    nonisolated static let snooze: TimeInterval = 60 * 60
+
+    /// When each title was last offered.
+    private(set) var shownAt: [String: Date] = [:]
+    /// A title isn't offered again before this.
+    private(set) var quietUntil: [String: Date] = [:]
+    /// "Not now", by app and service.
+    private(set) var snoozedUntil: [String: Date] = [:]
+    /// Nothing is offered before this (just after the Theater closed).
+    private(set) var notBefore = Date.distantPast
+
+    /// The earliest time `key` may be offered (now or earlier: it may).
+    func eligibleAt(_ key: String, service: String) -> Date {
+        max(quietUntil[key] ?? .distantPast, snoozedUntil[service] ?? .distantPast, notBefore)
+    }
+
+    func allows(_ key: String, service: String, at now: Date) -> Bool {
+        eligibleAt(key, service: service) <= now
+    }
+
+    mutating func shown(_ key: String, at now: Date) {
+        shownAt[key] = now
+        quietUntil[key] = now.addingTimeInterval(Self.reminder)
+        prune(at: now)
+    }
+
+    /// Playing again after a pause: the reminder may come early (a minute after the last offer),
+    /// and coming back after leaving the Theater is offered at once.
+    mutating func playedAgain(_ key: String, at now: Date) {
+        notBefore = min(notBefore, now)
+        guard let quiet = quietUntil[key], let shown = shownAt[key] else { return }
+        quietUntil[key] = min(quiet, max(now, shown.addingTimeInterval(Self.afterPause)))
+    }
+
+    /// The Theater closed. Coming back to the film after a pause offers it again at once; if the
+    /// film just carries on in the app (the mini player's Close), the offer waits a reminder's time.
+    mutating func theaterClosed(at now: Date) {
+        quietUntil.removeAll()
+        notBefore = now.addingTimeInterval(Self.reminder)
+    }
+
+    /// "Not now".
+    mutating func rejected(service: String, at now: Date) {
+        snoozedUntil[service] = now.addingTimeInterval(Self.snooze)
+    }
+
+    /// Old entries go (a long evening of episodes shouldn't grow it for ever).
+    private mutating func prune(at now: Date) {
+        let day: TimeInterval = 24 * 60 * 60
+        shownAt = shownAt.filter { now.timeIntervalSince($0.value) < day }
+        quietUntil = quietUntil.filter { $0.value > now }
+        snoozedUntil = snoozedUntil.filter { $0.value > now }
+    }
 }
 
 @MainActor
@@ -62,15 +126,21 @@ final class CinemaSuggestion: ObservableObject {
     /// How long the offer stays; the pointer on it keeps it.
     static let shownFor: TimeInterval = 15
     /// After "Not now", that service in that app isn't asked again for this long.
-    static let snooze: TimeInterval = 60 * 60
+    static let snooze: TimeInterval = TheaterOfferMemory.snooze
     /// Anything shorter is a trailer, a preview or an ad (the Theater's own rule).
     static let minimumLength: TimeInterval = 240
 
-    private var offered: Set<String> = []
-    private var snoozedUntil: [String: Date] = [:]
+    private var memory = TheaterOfferMemory()
     private var pendingKey: String?
     private var settleTask: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
+    /// One wake-up for when a reminder is due (nothing else changes while a film just plays on).
+    private var wakeTask: Task<Void, Never>?
+    private var wakeAt: Date?
+    /// What the last check saw playing, and since when (to notice "playing again after a pause").
+    private var lastSeen: (key: String?, playing: Bool, since: Date) = (nil, false, .distantPast)
+    /// A real pause, not a moment of buffering.
+    static let realPause: TimeInterval = 10
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
@@ -88,6 +158,13 @@ final class CinemaSuggestion: ObservableObject {
         Publishers.MergeMany(sources)
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] in self?.evaluate() }
+            .store(in: &cancellables)
+        // Left the Theater: what you go on watching in the app is offered again.
+        CinemaTheater.shared.$isOpen
+            .removeDuplicates()
+            .dropFirst()
+            .filter { !$0 }
+            .sink { [weak self] _ in self?.memory.theaterClosed(at: Date()) }
             .store(in: &cancellables)
     }
 
@@ -142,11 +219,13 @@ final class CinemaSuggestion: ObservableObject {
             "OFFER \(text) | playing=\(p.isPlaying) theater=\(p.theaterOpen) canMove=\(p.canMove) " +
             "platform=\(p.platform ?? "-") edu=\(p.isEducation) length=\(Int(p.duration)) " +
             "named=\(!p.title.isEmpty && !OTTDetector.isServiceName(p.title)) id=\(p.contentID != nil) " +
-            "enabled=\(enabled) pending=\(pendingKey != nil) offered=\(offered.count)")
+            "enabled=\(enabled) pending=\(pendingKey != nil) offered=\(memory.shownAt.count)")
     }
 
     private func evaluate() {
         let now = playback()
+        let date = Date()
+        noticePlayingAgain(now, at: date)
         if let current {
             // The offer goes once its title has gone or moved into the Theater (a pause keeps it).
             var still = now
@@ -155,8 +234,13 @@ final class CinemaSuggestion: ObservableObject {
             return
         }
         var key = enabled ? Self.offerKey(for: now, own: own) : nil
-        if let k = key, offered.contains(k) || (snoozedUntil[Self.snoozeKey(now.bundleID, now.platform ?? "")] ?? .distantPast) > Date() {
-            key = nil
+        if let k = key {
+            let service = Self.snoozeKey(now.bundleID, now.platform ?? "")
+            if !memory.allows(k, service: service, at: date) {
+                // Not yet: look again when it may come (a reminder, or after "Not now"'s hour).
+                wake(at: memory.eligibleAt(k, service: service))
+                key = nil
+            }
         }
         guard key != pendingKey else { return }
         settleTask?.cancel()
@@ -169,7 +253,8 @@ final class CinemaSuggestion: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.pendingKey = nil
             let latest = self.playback()
-            guard self.enabled, self.current == nil, !self.offered.contains(key),
+            guard self.enabled, self.current == nil,
+                  self.memory.allows(key, service: Self.snoozeKey(latest.bundleID, latest.platform ?? ""), at: Date()),
                   Self.offerKey(for: latest, own: self.own) == key else {
                 self.trace("dropped after settling", latest)
                 return
@@ -182,8 +267,42 @@ final class CinemaSuggestion: ObservableObject {
 
     // MARK: Showing it
 
+    /// Carrying on after a pause (or after the film was moved back from the Theater): the reminder
+    /// may come early.
+    private func noticePlayingAgain(_ p: Playback, at date: Date) {
+        let key = Self.offerKey(for: { var q = p; q.isPlaying = true; return q }(), own: own)
+        // A paused player that reads as nothing for a moment (its details reloading) hasn't
+        // changed: the pause goes on counting.
+        if key == nil, !p.isPlaying { return }
+        if p.isPlaying, let key, lastSeen.key == key, !lastSeen.playing,
+           date.timeIntervalSince(lastSeen.since) >= Self.realPause {
+            memory.playedAgain(key, at: date)
+            trace("playing again after \(Int(date.timeIntervalSince(lastSeen.since))) s", p)
+        }
+        if key != lastSeen.key || p.isPlaying != lastSeen.playing {
+            if key != nil || lastSeen.key != nil {
+                trace("seen \(p.isPlaying ? "playing" : "paused") same=\(key == lastSeen.key) " +
+                      "after \(Int(min(date.timeIntervalSince(lastSeen.since), 99_999))) s", p)
+            }
+            lastSeen = (key, p.isPlaying, date)
+        }
+    }
+
+    /// One wake-up at `date` to look again (the latest one asked for wins; none while paused).
+    private func wake(at date: Date) {
+        guard date > Date(), date != wakeAt else { return }
+        wakeTask?.cancel()
+        wakeAt = date
+        wakeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, date.timeIntervalSinceNow + 0.5)))
+            guard !Task.isCancelled, let self else { return }
+            self.wakeAt = nil
+            if MusicManager.shared.isPlaying { self.evaluate() }
+        }
+    }
+
     private func show(_ suggestion: TheaterSuggestion) {
-        offered.insert(suggestion.key)
+        memory.shown(suggestion.key, at: Date())
         current = suggestion
         IslandActivityHub.shared.recompute()
         hideLater(after: Self.shownFor)
@@ -206,7 +325,7 @@ final class CinemaSuggestion: ObservableObject {
     /// "Not now": this service in this app isn't asked again for a while (JioHotstar in Safari —
     /// not every site in Safari).
     func notNow() {
-        if let current { snoozedUntil[Self.snoozeKey(current.bundleID, current.platform)] = Date().addingTimeInterval(Self.snooze) }
+        if let current { memory.rejected(service: Self.snoozeKey(current.bundleID, current.platform), at: Date()) }
         dismiss()
     }
 
@@ -224,8 +343,10 @@ final class CinemaSuggestion: ObservableObject {
         let id = current?.id
         hideTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, let self, self.current?.id == id else { return }
+            guard !Task.isCancelled, let self, let shown = self.current, shown.id == id else { return }
             self.dismiss()
+            // Unanswered: it comes back after the reminder time while the film plays on.
+            self.wake(at: self.memory.eligibleAt(shown.key, service: Self.snoozeKey(shown.bundleID, shown.platform)))
         }
     }
 }

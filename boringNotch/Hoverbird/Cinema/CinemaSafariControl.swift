@@ -77,6 +77,13 @@ enum SafariControl {
         return MovedTab(windowID: wid, tabIndex: ti, host: host, url: url)
     }
 
+    /// Puts a moved tab on `url` instead — where the Theater stopped (the episode it reached, Netflix's
+    /// second) — when that's the same site the tab was on; else back where it was.
+    static func restore(_ tab: MovedTab, to url: URL) {
+        guard url.scheme == "https", url.host?.lowercased() == tab.host.lowercased() else { return restore(tab) }
+        restore(MovedTab(windowID: tab.windowID, tabIndex: tab.tabIndex, host: tab.host, url: url.absoluteString))
+    }
+
     /// Puts a moved tab back on the movie — but only if that exact window still exists and the tab
     /// is still on the service's host (so a tab the user has since navigated is never touched).
     static func restore(_ tab: MovedTab) {
