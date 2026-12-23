@@ -61,6 +61,7 @@ let suites: [TestSuite] = [
     askRound4Tests,
     askCloudTests,
     askCancelTests,
+    askFieldVisibilityTests,
 ]
 
 let status = await TestRunner.run(suites, arguments: Array(CommandLine.arguments.dropFirst()))

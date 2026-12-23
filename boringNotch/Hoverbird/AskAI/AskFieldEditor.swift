@@ -9,9 +9,12 @@
 //  show in the field. On its right it says what Return will do ("↩ Start a 10 min timer") and shows an
 //  example Tab fills in (↑↓ show another). Return asks and the answer shows in the island; Esc or a click
 //  anywhere else stops typing, and the keyboard goes straight back to the app you were in.
+//  With each word, and twice a second while you type, it checks that what you type can really be seen on
+//  the field (see `check()`); if it can't, it puts the layer back, and the field shows your words itself.
 //
 
 import AppKit
+import Combine
 import Defaults
 import SwiftUI
 
@@ -88,6 +91,25 @@ final class AskFieldEditor: NSObject {
     private var panel: AskFieldPanel?
     private let model = AskFieldModel()
     private var monitors: [Any] = []
+    private var draftWatch: AnyCancellable?
+    private var screenWatch: [NSObjectProtocol] = []
+    /// The screens changed or woke since the layer was made: the next typing gets a new one.
+    private var panelIsStale = false
+
+    override init() {
+        super.init()
+        // Each word typed: check that it can be seen (after the change is in).
+        draftWatch = model.$draft.dropFirst().sink { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { AskFieldEditor.shared.check() } }
+        }
+        let stale: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { AskFieldEditor.shared.panelIsStale = true } }
+        screenWatch = [
+            NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                   object: nil, queue: .main, using: stale),
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification,
+                                                              object: nil, queue: .main, using: stale),
+        ]
+    }
 
     var isShowing: Bool { panel?.isVisible ?? false }
 
@@ -105,6 +127,13 @@ final class AskFieldEditor: NSObject {
     /// app you were in, and it moves with the field while the island opens or grows (the field moves with
     /// it). It shows after `revealAfter`, once the island is there.
     func show(over field: NSRect?, revealAfter: TimeInterval) {
+        // After the screens changed or woke, a new layer (one made for the screens as they were could fail
+        // to draw); never while you're typing in it.
+        if panelIsStale, let old = panel, !old.isVisible {
+            old.contentView = nil
+            panel = nil
+        }
+        panelIsStale = false
         let panel = self.panel ?? makePanel()
         self.panel = panel
         // Hidden from screen recordings when the island is (Settings › Island).
@@ -123,6 +152,7 @@ final class AskFieldEditor: NSObject {
         installMonitors()
         follow()
         startFollowing()
+        startChecking()
     }
 
     /// Typing stops: the layer goes, and macOS gives the keyboard back to the app you were in.
@@ -130,6 +160,7 @@ final class AskFieldEditor: NSObject {
     /// typing stays open; Esc or a click in another app closes that island again.
     func close(keepIsland: Bool = false) {
         stopFollowing()
+        stopChecking()
         removeMonitors()
         panel?.orderOut(nil)
         isRevealed = false
@@ -180,14 +211,93 @@ final class AskFieldEditor: NSObject {
             panel.setFrame(field, display: true)
             stillSince = now
         }
-        if !isRevealed, now >= revealAt {
-            isRevealed = true
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                panel.animator().alphaValue = 1
-            }
-        }
+        if !isRevealed, now >= revealAt { reveal(panel) }
         if isRevealed, now.timeIntervalSince(stillSince) >= Self.settle { stopFollowing() }
+    }
+
+    private func reveal(_ panel: NSPanel) {
+        isRevealed = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    // MARK: Checking that what you type can be seen
+
+    /// How often it checks while you type (it also checks with each word).
+    static let checkEvery: TimeInterval = 0.5
+    /// The field shows your words itself once the layer couldn't be seen for this long (not for a moment
+    /// while it draws or slides into place).
+    nonisolated static let unseenGrace: TimeInterval = 0.3
+
+    private var checkTimer: Timer?
+    private var unseenSince: Date?
+
+    private func startChecking() {
+        unseenSince = nil
+        guard checkTimer == nil else { return }
+        let timer = Timer(timeInterval: Self.checkEvery, repeats: true) { _ in
+            MainActor.assumeIsolated { AskFieldEditor.shared.check() }
+        }
+        timer.tolerance = 0.1
+        RunLoop.main.add(timer, forMode: .common)
+        checkTimer = timer
+    }
+
+    private func stopChecking() {
+        checkTimer?.invalidate()
+        checkTimer = nil
+        unseenSince = nil
+        AskPresence.shared.setFieldText(nil)
+    }
+
+    /// Checks that what you type can really be seen on the field, and sees to it if not. macOS gives a click
+    /// on a spot to the window that shows there; it skips one that's hidden, see-through, somewhere else or
+    /// under another, and the fully clear pixels of one that hasn't drawn. So when a click on the field
+    /// wouldn't reach the layer, your words can't be seen there either (nothing is clicked: it only asks).
+    /// Then the layer goes back on the field, in front, shown and redrawn; and if it still can't be seen,
+    /// the field itself shows what's typed until it can.
+    private func check() {
+        guard let panel, panel.isVisible, let field = AskPresence.shared.fieldFrame() else { return }
+        let now = Date()
+        if !AskHoverbird.sameFrame(panel.frame, field) {
+            // The field moved after the layer stopped following (the island changed size): follow again.
+            panel.setFrame(field, display: true)
+            stillSince = now
+            startFollowing()
+        }
+        if !isRevealed {
+            guard now >= revealAt else { return }
+            reveal(panel)
+        }
+        let seen = Self.isSeen(panel, on: field)
+        if !seen {
+            if panel.alphaValue < 1 { panel.alphaValue = 1 }
+            panel.orderFrontRegardless()
+            panel.contentView?.needsLayout = true
+            panel.contentView?.needsDisplay = true
+            panel.displayIfNeeded()
+        }
+        let next = Self.afterCheck(seen: seen, unseenSince: unseenSince, now: now)
+        unseenSince = next.unseenSince
+        AskPresence.shared.setFieldText(next.fieldShowsText ? model.draft : nil)
+    }
+
+    /// Whether the layer is what shows on the field: where the words start, and in its middle.
+    private static func isSeen(_ panel: NSWindow, on field: NSRect) -> Bool {
+        let textStart = field.minX + AskHomeField.inset + AskHomeField.iconWidth + AskHomeField.spacing + 6
+        return [textStart, field.midX].contains { x in
+            NSWindow.windowNumber(at: NSPoint(x: x, y: field.midY), belowWindowWithWindowNumber: 0) == panel.windowNumber
+        }
+    }
+
+    /// After a check: since when the layer couldn't be seen (nil once it can), and whether the field itself
+    /// shows what's typed (once it couldn't be seen for `unseenGrace`).
+    nonisolated static func afterCheck(seen: Bool, unseenSince: Date?, now: Date) -> (unseenSince: Date?, fieldShowsText: Bool) {
+        guard !seen else { return (nil, false) }
+        let since = unseenSince ?? now
+        return (since, now.timeIntervalSince(since) >= unseenGrace)
     }
 
     /// After an example is filled in, the caret goes after it (rather than everything being selected).
