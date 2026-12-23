@@ -44,6 +44,9 @@ struct IslandBanner: Identifiable, Equatable {
     var date = Date()
     /// The mirrored notification behind this banner (tap → open it in the island).
     var notificationID: UUID? = nil
+    /// The order this banner is an update of: shown in the app's own colours and layout. Nothing else
+    /// (ads, other notifications from the same app) is.
+    var orderID: UUID? = nil
 
     static func == (lhs: IslandBanner, rhs: IslandBanner) -> Bool { lhs.id == rhs.id }
 
@@ -234,8 +237,14 @@ final class IslandActivityHub: ObservableObject {
         if let agent = ai.attention, Defaults[.aiAttentionInIsland] { live.append(.aiAttention(agent.id)) }
         if timers.activeTimerCount > 0 { live.append(.timer) }
         if FocusManager.shared.isActive { live.append(.focus) }
-        if let order = OrderTracker.shared.primaryOrder { live.append(.order(order.id)) }
-        if let la = IPhoneLiveActivityMirror.shared.primary { live.append(.iPhoneActivity(la.id)) }
+        // Orders, most urgent first (the one arriving soonest is the island; the next one the bubble).
+        // A Live Activity an order follows is on screen as that order; others (a score) show as they are.
+        let ranked = OrderTracker.shared.ordersByUrgency
+        live += ranked.prefix(2).map { .order($0.id) }
+        let followed = Set(ranked.compactMap(\.liveActivityID))
+        if let la = IPhoneLiveActivityMirror.shared.activities.first(where: { !followed.contains($0.id) }) {
+            live.append(.iPhoneActivity(la.id))
+        }
         if let soon = UpcomingEventMonitor.shared.upcoming { live.append(.calendarSoon(soon.id)) }
         if timers.isStopwatchActive { live.append(.stopwatch) }
         if !ai.workingAgents.isEmpty, Defaults[.aiWorkingInIsland] { live.append(.aiWorking) }

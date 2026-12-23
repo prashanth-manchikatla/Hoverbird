@@ -142,15 +142,9 @@ struct IslandCompactActivityView: View {
             case .order(let id):
                 if let order = orders.orders.first(where: { $0.id == id }) {
                     IslandCompactRow(sideWidth: 56) {
-                        OrderBadge(order: order, size: iconSize + 2)
+                        OrderDisc(order: order, size: iconSize + 2)
                     } trailing: {
-                        TimelineView(.everyMinute) { context in
-                            Text(OrderTracker.compactText(for: order, now: context.date))
-                                .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(order.tint)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+                        OrderETAText(order: order)
                     }
                 }
             case .iPhoneActivity(let id):
@@ -367,9 +361,38 @@ struct IslandCompactWithDetail<Row: View>: View {
 struct IslandBannerView: View {
     let banner: IslandBanner
     @EnvironmentObject var vm: BoringViewModel
+    @ObservedObject private var orders = OrderTracker.shared
     @State private var hovering = false
 
     var body: some View {
+        if let id = banner.orderID, let order = orders.orders.first(where: { $0.id == id }) {
+            orderBanner(order)
+        } else {
+            plainBanner
+        }
+    }
+
+    /// An order update: the app's colours, its step, the app's own words, the progress.
+    private func orderBanner(_ order: OrderActivity) -> some View {
+        VStack(alignment: .center, spacing: 4) {
+            IslandCompactRow(sideWidth: 60) {
+                OrderDisc(order: order, size: max(14, vm.effectiveClosedNotchHeight - 12))
+            } trailing: {
+                OrderETAText(order: order)
+            }
+            OrderBannerContent(order: order, banner: banner)
+                .frame(width: 330, alignment: .leading)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 12)
+        }
+        .contentShape(Rectangle())
+        .onHover { h in
+            hovering = h
+            IslandActivityHub.shared.holdBanner(h)
+        }
+    }
+
+    private var plainBanner: some View {
         // Centered so the row's gap stays exactly over the camera housing.
         VStack(alignment: .center, spacing: 4) {
             IslandCompactRow(sideWidth: 60) {
@@ -585,8 +608,7 @@ struct IslandMinimalBubble: View {
             Circle().fill(.red).frame(width: diameter * 0.35, height: diameter * 0.35)
         case .order(let id):
             if let order = orders.orders.first(where: { $0.id == id }) {
-                Image(systemName: OrderTracker.symbol(for: order.category))
-                    .font(.system(size: icon - 2, weight: .semibold)).foregroundStyle(order.tint)
+                OrderDisc(order: order, size: diameter - 8)
             }
         case .iPhoneActivity:
             Image(systemName: "iphone.gen3").font(.system(size: icon, weight: .semibold)).foregroundStyle(.cyan)
@@ -635,17 +657,7 @@ struct OrderBadge: View {
     let order: OrderActivity
     let size: CGFloat
 
-    var body: some View {
-        if let bundleID = order.bundleID, let icon = AppIconAsNSImage(for: bundleID) {
-            Image(nsImage: icon).resizable().frame(width: size, height: size)
-        } else {
-            Image(systemName: OrderTracker.symbol(for: order.category))
-                .font(.system(size: size * 0.62, weight: .semibold))
-                .foregroundStyle(order.tint)
-                .frame(width: size, height: size)
-                .background(Circle().fill(order.tint.opacity(0.18)))
-        }
-    }
+    var body: some View { OrderDisc(order: order, size: size) }
 }
 
 struct CaptureThumbnail: View {

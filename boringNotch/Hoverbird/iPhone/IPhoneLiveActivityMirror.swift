@@ -107,6 +107,7 @@ final class IPhoneLiveActivityMirror: ObservableObject {
         refreshTimer = nil
         if !activities.isEmpty { activities = [] }
         elements = [:]
+        OrderTracker.shared.forgetLiveActivities()
     }
 
     /// Fast refresh while something is live, a slow safety net otherwise.
@@ -152,6 +153,12 @@ final class IPhoneLiveActivityMirror: ObservableObject {
         elements = newElements
         let wasEmpty = activities.isEmpty
         if found != activities { activities = found }
+        // Delivery and ride activities set their order's live ETA (and its arrival alert).
+        if Defaults[.orderTrackingEnabled] {
+            OrderTracker.shared.ingestLiveActivities(found)
+        } else {
+            OrderTracker.shared.forgetLiveActivities()
+        }
         if wasEmpty != activities.isEmpty { scheduleRefresh() }
     }
 

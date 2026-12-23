@@ -6,11 +6,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Arrival alert for deliveries and rides:** 5 minutes before your Swiggy, Zomato, Uber or other order or
+  ride arrives, the island pops a banner with a sound. Once per order; set the minutes or turn it off in
+  *Settings › iPhone & Notifications*. In a ride it tells you when the drop-off is near. When the app's
+  own notification is what says it's close, that notification (with its OTP) is the alert. A shipment's
+  "by 9 PM" delivery window doesn't alert.
+- **More delivery, ride and parcel apps:** EatClub, FirstClub, Amazon Now, Amazon Fresh, Flipkart Minutes,
+  Zepto Café, Swish, Licious, KPN Fresh, Country Delight, Uber Parcel, Rapido Parcel, Ola Parcel, Porter
+  and others join Swiggy, Instamart, Zomato, Blinkit, Zepto, Uber, Rapido and Ola. A service inside an app
+  (Swiggy's Instamart, Uber Eats, Uber Parcel, Amazon Now, Flipkart Minutes) is its own order, so a Swiggy
+  food order and an Instamart order show side by side.
+- **Order updates in the app's own colours:** an order's banner, its countdown in the closed island, the
+  bubble and its card in Notifications look like the app: Swiggy orange on black, Zomato red, Blinkit
+  yellow and green, Zepto purple, Uber black and white, and Instamart, Uber Eats, Rapido, Ola, Namma Yatri,
+  Amazon, Flipkart, bigbasket, EatClub, Porter, McDonald's and Domino's in theirs. Other apps get a plain
+  look for their kind of order.
+- **A banner for every step of an order:** preparing, the delivery partner at the restaurant, picked up,
+  out for delivery, arriving, at your door, delivered, in the steps each kind of app really has: quick
+  commerce packs and sends, a ride goes from finding a driver to the trip and the drop-off, a parcel from
+  pickup to drop, a shipment from shipped to out for delivery. Apps that skip steps skip them here too, and
+  a new driver or "finding another partner" goes back a step. Each step shows once, with the app's own
+  words and a progress bar; turn it off in *Settings › iPhone & Notifications*.
+
+### Changed
+
+- **Order countdowns follow the app's Live Activity.** When a delivery or ride app shows a Live Activity on
+  your iPhone (mirrored to the Mac's menu bar on macOS 26), its ETA now drives the order's countdown, so
+  delays and early arrivals show up as they happen. A notification's older "in 20 min" no longer overwrites
+  it, and the Live Activity no longer shows twice in the island. When the app ends its Live Activity after
+  the arrival time, the order shows as delivered.
+- With two orders on, the island shows the one arriving soonest, and the next one in the bubble.
+- Offers, ads and questions like "Hungry again?" from delivery and ride apps stay plain notifications and
+  never start an order. When a real order update comes with an ad, the update counts, but the ad is left out
+  of the coloured banner.
+
 ### Fixed
 
 - **What you type in the Ask field always shows.** Sometimes the words you typed in the Ask field at the bottom of
   Home didn't appear, though Return still asked the right thing. Now the field checks, as you type, that your words
   can be seen; if they can't, it puts them right back, and the field shows them itself until it can.
+- Order times: "1 hr 10 mins" is 70 minutes (it was read as 10), "by 9 PM" without minutes is understood,
+  "5 mins ago" or "waiting for 2 min" is no longer taken for the time left, and "Arriving in 12 mins" shows
+  as on the way rather than arriving. "Placed at 7:10 · arriving by 7:45" counts down to 7:45, and "reached
+  your location in 35 minutes" (how long it took) isn't read as 35 minutes to go.
+- A notification about an app's next order no longer lands on its previous, delivered order.
 
 ## [1.3.1] — 2026-12-21
 

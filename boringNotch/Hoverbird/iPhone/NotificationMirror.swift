@@ -266,7 +266,8 @@ final class NotificationMirror: ObservableObject {
             appName: note.appName, bundleID: note.bundleID, title: note.title, body: note.body,
             isFromIPhone: note.isFromIPhone,
             symbol: isOrder ? OrderTracker.shared.symbol(forAppNamed: note.appName) : (note.isFromIPhone ? "iphone.gen3" : "bell.fill"),
-            notificationID: note.id))
+            notificationID: note.id,
+            orderID: isOrder ? OrderTracker.shared.lastIngestedOrderID : nil))
     }
 
     /// The Notification Center panel is open: mirror exactly what it shows.

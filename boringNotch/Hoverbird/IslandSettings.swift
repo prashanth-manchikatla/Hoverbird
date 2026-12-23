@@ -188,6 +188,13 @@ extension Defaults.Keys {
     static let orderTrackingEnabled = Key<Bool>("orderTrackingEnabled", default: true)
     static let orderTrackingExtraKeywords = Key<[String]>("orderTrackingExtraKeywords", default: [])
     static let iPhoneLiveActivitiesEnabled = Key<Bool>("iPhoneLiveActivitiesEnabled", default: true)
+    /// A one-time banner when an order or ride is this many minutes away.
+    static let orderArrivalAlertEnabled = Key<Bool>("orderArrivalAlertEnabled", default: true)
+    static let orderArrivalAlertMinutes = Key<Int>("orderArrivalAlertMinutes", default: 5)
+    static let orderArrivalAlertSound = Key<Bool>("orderArrivalAlertSound", default: true)
+    /// A banner for each step an order's Live Activity shows (preparing, picked up, out for delivery…).
+    /// The app's own notifications show either way.
+    static let orderStepAlerts = Key<Bool>("orderStepAlerts", default: true)
     /// Chat apps kept running (hidden) so their messages reach the island: when an app is on both
     /// iPhone and Mac, macOS shows its notifications only from the Mac app. Bundle IDs.
     static let keepAppsOpenForNotifications = Key<[String]>("keepAppsOpenForNotifications",
