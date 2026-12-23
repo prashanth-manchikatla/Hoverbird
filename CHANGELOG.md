@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **What you type in the Ask field always shows.** Sometimes the words you typed in the Ask field at the bottom of
+  Home didn't appear, though Return still asked the right thing. Now the field checks, as you type, that your words
+  can be seen; if they can't, it puts them right back, and the field shows them itself until it can.
+
 ## [1.3.1] — 2026-12-21
 
 ### Fixed
