@@ -126,6 +126,14 @@ final class CinemaTheater: NSObject, ObservableObject {
     private var currentLoadToken = UUID()
     /// The browser you were watching in — whose sign-in the Theater reuses.
     private var sourceBundleID: String?
+    /// What moved in (the app or tab, the title, the second): leaving hands the spot back to it.
+    private var handIn: TheaterHandback.HandIn?
+    /// Set by openForCurrentSource, taken by open(url:) (any other open has nothing to hand back).
+    private var pendingHandIn: TheaterHandback.HandIn?
+    /// Where the film was at the last page check (for the hand-back if the page can't answer).
+    private var lastSpot: TheaterHandback.Spot?
+    /// Starts the next episode when the service lands on it and waits (TheaterContinuity).
+    private var nextEpisode = TheaterNextEpisode()
     /// Set by openForCurrentSource before it works out the address, read by open(url:).
     private var pendingSourceBundleID: String?
     /// This Theater session is using your browser's sign-in (no separate login happened).
@@ -217,6 +225,10 @@ final class CinemaTheater: NSObject, ObservableObject {
                 }
                 CinemaNowPlaying.shared.handOff(to: url, title: shownTitle, artwork: shownArtwork)
                 let theater = CinemaTheater.shared
+                // Leaving hands the spot back to this app or tab (TheaterHandback).
+                theater.pendingHandIn = id.isEmpty ? nil
+                    : TheaterHandback.HandIn(bundleID: id, titleKey: CinemaNowPlaying.titleKey(for: url), position: position,
+                                             service: OTTDetector.platform(inText: url.absoluteString)?.name)
                 theater.resumeOnLoad = wasPlaying
                 theater.resumeUntil = Date().addingTimeInterval(60)
                 // Pages that can't be told the second in their address (JioHotstar…) are moved there.
@@ -271,6 +283,11 @@ final class CinemaTheater: NSObject, ObservableObject {
         currentLoadToken = UUID()
         sourceBundleID = pendingSourceBundleID
         pendingSourceBundleID = nil
+        // Only a film moved here from an app or tab has somewhere to go back to.
+        handIn = pendingHandIn
+        pendingHandIn = nil
+        lastSpot = nil
+        nextEpisode.reset()
         TheaterSignIns.shared.start()
         moveSafariTabOffIfNeeded(for: url)
         if let webView {
@@ -340,9 +357,20 @@ final class CinemaTheater: NSObject, ObservableObject {
         show()
     }
 
-    func close() {
-        cineLog("close called")
+    /// Leaves the Theater. `carryOn` (the mini player's Close): the film carries on playing in the
+    /// app you moved it from. Otherwise (Exit, Esc, ⌘W) that app stays paused, as it always has.
+    /// Either way that app is first moved to the episode and second the Theater stopped at
+    /// (TheaterHandback), so pressing Play there carries on from the Theater, not from before it.
+    func close(carryOn: Bool = false) {
+        cineLog("close called (carryOn: \(carryOn))")
         guard isOpen else { return }
+        let handIn = self.handIn
+        let lastSpot = self.lastSpot
+        let pageURL = webView?.url
+        let savedTab = savedSafariTab
+        self.handIn = nil
+        self.lastSpot = nil
+        nextEpisode.reset()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
@@ -385,16 +413,14 @@ final class CinemaTheater: NSObject, ObservableObject {
         controlBar = nil
         TheaterSignIns.shared.stop()
         NSApp.presentationOptions = []
-        // Drop the page so WebKit frees it. A streaming page holds ~0.5 GB and keeps running
-        // its timers; just releasing the web view leaves the web content process warm with all
-        // of it. Stop its media, navigate to a blank page, detach it, and release it a moment
-        // later (once the blank load has taken) so the memory and the CPU go away on close.
+        // The page: pause it through the service's own player first, so the service saves where you
+        // stopped (tearing the player down at once could lose the last minutes, and with them an
+        // episode counted as watched), and read that spot for the hand-back. Then navigate to a
+        // blank page — a streaming page holds ~0.5 GB and keeps running its timers — and release
+        // the web view once the blank load has taken, so the memory and the CPU go away.
         let dying = webView
         dying?.navigationDelegate = nil
         dying?.uiDelegate = nil
-        dying?.evaluateJavaScript("try{document.querySelectorAll('video,audio').forEach(function(m){m.pause();m.removeAttribute('src');m.load&&m.load();});}catch(e){}", completionHandler: nil)
-        dying?.stopLoading()
-        dying?.loadHTMLString("", baseURL: nil)
         window?.orderOut(nil)
         window?.contentView = nil
         window?.close()
@@ -410,18 +436,162 @@ final class CinemaTheater: NSObject, ObservableObject {
         webView = nil
         isOpen = false
         platform = nil
-        // Keep the web view alive just long enough for the blank navigation to replace the page,
-        // then let it go — its web content process exits instead of lingering.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            dying?.removeFromSuperview()
-            _ = dying  // released here
-            IslandMemory.trimSoon()
-        }
-        restoreSafariTab()
+        savedSafariTab = nil
         CinemaPicture.shared.theaterClosed()
         CinemaNowPlaying.shared.theaterClosed()
         previousApp?.activate()
         previousApp = nil
+        Task { @MainActor in
+            let final = await Self.pauseAndRead(dying, page: pageURL)
+            let spot = final ?? lastSpot
+            if let handIn {
+                let plan = TheaterHandback.plan(handIn: handIn, spot: spot, at: Date())
+                let playing = carryOn
+                CinemaTheater.shared.cineLog("hand back: plan=\(Self.describe(plan)) read=\(final != nil) playing=\(playing)")
+                CinemaTheater.shared.handBack(plan, to: handIn, playing: playing, savedTab: savedTab)
+            } else if let savedTab {
+                DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab) }
+            }
+            // Give the service a moment to save the spot (its player reports the pause at once).
+            try? await Task.sleep(for: .seconds(1.2))
+            dying?.stopLoading()
+            dying?.loadHTMLString("", baseURL: nil)
+            // Keep the web view alive just long enough for the blank navigation to replace the page,
+            // then let it go — its web content process exits instead of lingering.
+            try? await Task.sleep(for: .milliseconds(400))
+            dying?.removeFromSuperview()
+            _ = dying  // released here
+            IslandMemory.trimSoon()
+        }
+    }
+
+    // MARK: Handing the film back
+
+    /// Pauses the page's film (Netflix's player when it's there, else every video) and says where it
+    /// was: its episode, second, length and whether it was playing. nil if the page doesn't answer.
+    private static func pauseAndRead(_ web: WKWebView?, page: URL?) async -> TheaterHandback.Spot? {
+        guard let web else { return nil }
+        let text: String = await withCheckedContinuation { continuation in
+            let once = ResumeOnce(continuation)
+            web.evaluateJavaScript(pauseAndReadScript) { value, _ in once.resume((value as? String) ?? "") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { once.resume("") }
+        }
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let position = json["p"] as? Double, position.isFinite else { return nil }
+        var id = (json["id"] as? String).flatMap { TheaterHandback.isNetflixID($0) ? $0 : nil }
+        if id == nil, let page, page.host?.hasSuffix("netflix.com") == true { id = NetflixPageReader.videoID(in: page) }
+        let duration = (json["d"] as? Double).flatMap { $0.isFinite ? $0 : nil } ?? 0
+        return TheaterHandback.Spot(page: page, netflixID: id, position: position, duration: duration,
+                                    playing: (json["playing"] as? Bool) ?? false, at: Date())
+    }
+
+    /// The longest-running video is the film (not a trailer or an ad); with the window gone, its
+    /// size may read as 0, so the longest one wins then.
+    private static let pauseAndReadScript = """
+    (function(){var o={};try{var api=window.netflix&&netflix.appContext&&netflix.appContext.state&&netflix.appContext.state.playerApp&&netflix.appContext.state.playerApp.getAPI();\
+    var vp=api&&api.videoPlayer;if(vp){var ids=vp.getAllPlayerSessionIds();if(ids&&ids.length){var p=vp.getVideoPlayerBySessionId(ids[ids.length-1]);\
+    if(p){var ct=p.getCurrentTime(),du=p.getDuration();if(isFinite(ct))o.p=ct/1000;if(isFinite(du)&&du>0)o.d=du/1000;o.playing=!p.isPaused();\
+    var m=p.getMovieId&&p.getMovieId();if(m)o.id=String(m);try{p.pause();}catch(e){}}}}}catch(e){}\
+    var mv=null,mq=-1;document.querySelectorAll('video').forEach(function(x){if(!(x.videoWidth>0)||(isFinite(x.duration)&&x.duration<240))return;\
+    var r=x.getBoundingClientRect(),q=r.width*r.height*1e6+(isFinite(x.duration)?x.duration:0);if(q>mq){mq=q;mv=x;}});\
+    if(mv){if(o.p==null&&isFinite(mv.currentTime))o.p=mv.currentTime;if(o.d==null&&isFinite(mv.duration))o.d=mv.duration;if(o.playing==null)o.playing=!mv.paused;}\
+    document.querySelectorAll('video,audio').forEach(function(x){try{x.pause();}catch(e){}});return JSON.stringify(o);})()
+    """
+
+    nonisolated static func describe(_ plan: TheaterHandback.Plan) -> String {
+        switch plan {
+        case .nothing: return "nothing"
+        case .open(let url): return "open \(url.host ?? "-") t=\(TheaterHandback.time(in: url).map { String(Int($0)) } ?? "-")"
+        case .restoreTab(let url): return "tab \(url.host ?? "-") t=\(TheaterHandback.time(in: url).map { String(Int($0)) } ?? "-")"
+        case .seek(let t): return "seek \(Int(t))"
+        case .leave: return "leave"
+        }
+    }
+
+    /// Tells the app or tab the film came from where the Theater stopped, then leaves it playing or
+    /// paused as asked.
+    private func handBack(_ plan: TheaterHandback.Plan, to handIn: TheaterHandback.HandIn, playing: Bool,
+                          savedTab: SafariControl.MovedTab?) {
+        let source = handIn.bundleID
+        let app = NSRunningApplication.runningApplications(withBundleIdentifier: source).first
+        switch plan {
+        case .restoreTab(let url):
+            guard let savedTab else { return }
+            DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab, to: url) }
+            followSource(source, playing: playing, reloaded: true)
+        case .open(let url):
+            // Never relaunch an app you quit meanwhile. The web app loads the address in its own
+            // window (it doesn't open a second one), in the background.
+            if let savedTab { DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab) } }
+            guard let appURL = app?.bundleURL else { return }
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { _, _ in }
+            followSource(source, playing: playing, reloaded: true)
+        case .seek(let position):
+            if let savedTab { DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab) } }
+            guard app != nil else { return }
+            followSource(source, playing: playing, reloaded: false, seekTo: position)
+        case .nothing:
+            if let savedTab { DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab) } }
+            guard app != nil, playing else { return }
+            followSource(source, playing: true, reloaded: false)
+        case .leave:
+            // That app is on an older title: starting it would replay that one.
+            if let savedTab { DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(savedTab) } }
+        }
+    }
+
+    /// Once the source is what Now Playing follows again: move it to `seekTo`, then play it or keep it
+    /// paused. A page that was just reloaded may start by itself (paused again if it shouldn't play)
+    /// or wait on its Play button (pressed if it should). Commands go only to that app — never to
+    /// whatever else Now Playing might follow.
+    private func followSource(_ source: String, playing want: Bool, reloaded: Bool, seekTo: TimeInterval? = nil) {
+        Task { @MainActor in
+            let start = Date()
+            // The Theater's own player leaves Now Playing ~2 s after closing; a reloaded page needs longer.
+            let limit: TimeInterval = reloaded ? 12 : 8
+            var seeked = seekTo == nil
+            var plays = 0
+            var pressed = false
+            var paused = false
+            // Hoverbird's own record of Now Playing can lag behind, and a command sent while nothing is
+            // in macOS Now Playing makes macOS open Music: each command goes once a fresh read shows the source.
+            let there: () async -> Bool = { await MusicManager.shared.nowPlayingAppNow() == source }
+            try? await Task.sleep(for: .seconds(reloaded ? 2.5 : 0.3))
+            while Date().timeIntervalSince(start) < limit {
+                let music = MusicManager.shared
+                let ours = music.bundleIdentifier == source
+                if ours, !seeked, let seekTo, await there() {
+                    music.seekDirectly(to: seekTo)
+                    seeked = true
+                    try? await Task.sleep(for: .seconds(1.5))
+                    // A WebKit player ignores it (Safari web apps get a link instead): say so in the log.
+                    let landed = abs(MusicManager.shared.estimatedPlaybackPosition() - seekTo) < 4
+                    CinemaTheater.shared.cineLog("hand back seek \(Int(seekTo)) landed=\(landed)")
+                    continue
+                }
+                if want {
+                    if ours, music.isPlaying { break }
+                    if ours, plays < 2, await there() {
+                        music.play()
+                        plays += 1
+                    } else if reloaded, !pressed, Date().timeIntervalSince(start) >= 5,
+                              let pid = NSRunningApplication.runningApplications(withBundleIdentifier: source).first?.processIdentifier {
+                        pressed = await Task.detached(priority: .userInitiated) { CinemaControls.pressPlayButton(pid: pid) }.value
+                    }
+                } else {
+                    if ours, music.isPlaying, !paused, await there() {
+                        music.pause()
+                        paused = true
+                    }
+                    if !reloaded && seeked { break }
+                }
+                try? await Task.sleep(for: .seconds(1.2))
+            }
+            CinemaTheater.shared.cineLog("hand back done: source playing=\(MusicManager.shared.bundleIdentifier == source && MusicManager.shared.isPlaying) plays=\(plays) pressed=\(pressed) paused=\(paused)")
+        }
     }
 
     // MARK: Picture-in-picture
@@ -461,13 +631,6 @@ final class CinemaTheater: NSObject, ObservableObject {
                 theater.cineLog("safari tab moved off = \(moved != nil)")
             }
         }
-    }
-
-    /// Puts the Safari tab back on the movie when the Theater closes.
-    private func restoreSafariTab() {
-        guard let saved = savedSafariTab else { return }
-        savedSafariTab = nil
-        DispatchQueue.global(qos: .userInitiated).async { SafariControl.restore(saved) }
     }
 
     /// Pins the mini player to the SCREEN across every Space — like the notch and macOS's native
@@ -605,15 +768,12 @@ final class CinemaTheater: NSObject, ObservableObject {
         reapplyPicture(mode: Defaults[.cinemaPictureMode], after: 0.35)
     }
 
-    /// Closes the floating window but lets the film carry on where you were watching it.
+    /// Closes the floating window but lets the film carry on where you were watching it — in the app
+    /// you moved it from, at the episode and second the mini player had reached.
     func closeFromPiP() {
         let source = previousApp
-        close()
-        // Bring the original app forward and start it playing again (we paused it on the way in).
+        close(carryOn: true)
         source?.activate()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            MainActor.assumeIsolated { MusicManager.shared.play() }
-        }
     }
 
     /// Play ⇄ pause the film from the mini player (Netflix's own API when it's there, else the video).
@@ -734,9 +894,42 @@ final class CinemaTheater: NSObject, ObservableObject {
                     let duration = (json["d"] as? Double) ?? 0
                     host.update(playing: !paused, muted: muted, position: position, duration: duration)
                 }
+                theater.recordSpot(json)
+                theater.startNextEpisodeIfNeeded(json)
                 CinemaNowPlaying.shared.theaterPage(json)
             }
         }
+    }
+
+    /// Where the film is now (for the hand-back when you leave).
+    private func recordSpot(_ json: [String: Any]) {
+        guard let position = json["p"] as? Double, position.isFinite else { return }
+        let page = webView?.url
+        var id = (json["id"] as? String).flatMap { TheaterHandback.isNetflixID($0) ? $0 : nil }
+        if id == nil, let page, page.host?.hasSuffix("netflix.com") == true { id = NetflixPageReader.videoID(in: page) }
+        let duration = (json["d"] as? Double).flatMap { $0.isFinite ? $0 : nil } ?? 0
+        lastSpot = TheaterHandback.Spot(page: page, netflixID: id, position: position, duration: duration,
+                                        playing: !((json["paused"] as? Bool) ?? true), at: Date())
+    }
+
+    /// An episode played to its end and the service landed on the next one, paused: start it.
+    private func startNextEpisodeIfNeeded(_ json: [String: Any]) {
+        let page = webView?.url
+        var id = (json["id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if id == nil, let page, page.host?.hasSuffix("netflix.com") == true { id = NetflixPageReader.videoID(in: page) }
+        guard let key = id ?? page.flatMap(CinemaNowPlaying.titleKey(for:)) else { return }
+        let show = (json["t"] as? [String]).flatMap { $0.count > 1 ? $0.first : nil }
+        let reading = TheaterNextEpisode.Reading(
+            key: key, position: (json["p"] as? Double).flatMap { $0.isFinite ? $0 : nil },
+            duration: (json["d"] as? Double).flatMap { $0.isFinite ? $0 : nil },
+            paused: json["paused"] as? Bool, ready: ((json["mvr"] as? Int) ?? 0) >= 3 || json["id"] != nil && (json["d"] as? Double ?? 0) > 0,
+            show: show, asking: (json["ask"] as? Bool) ?? false, at: Date())
+        let armedBefore = nextEpisode.isArmed
+        let action = nextEpisode.step(reading)
+        if nextEpisode.isArmed != armedBefore { cineLog("next episode: \(nextEpisode.isArmed ? "landed on the next one — watching" : "done")") }
+        guard action == .play, let webView else { return }
+        cineLog("next episode: it waits paused → start it")
+        webView.evaluateJavaScript(Self.playScript, completionHandler: nil)
     }
 
     /// After a move: put the feature at the second you were at (pages that can't be told in their
@@ -926,6 +1119,7 @@ final class CinemaTheater: NSObject, ObservableObject {
     o.login=!!document.querySelector('input[type=password],input[type=tel],input[autocomplete="one-time-code"]')||/login/i.test(location.hash)||\
     [].slice.call(document.querySelectorAll('[role=dialog]')).some(function(d){return /\\b(log ?in|sign ?in|sign up)\\b/i.test((d.innerText||'').slice(0,200));});\
     o.gate=!!document.querySelector('[data-uia="profile-gate-screen"]');\
+    o.ask=!!document.querySelector('[data-uia*="interrupt"],[class*="interrupter"]')||[].slice.call(document.querySelectorAll('[role=dialog],[role=alertdialog]')).some(function(d){return /still watching/i.test((d.innerText||'').slice(0,300));});\
     try{var ui=netflix.reactContext.models.userInfo.data;if(ui&&ui.userGuid&&!o.gate)o.nfp=ui.userGuid;}catch(e){}\
     var hb=window.__hoverbirdCinema;if(hb&&hb.result)o.pic=hb.result;return JSON.stringify(o);})()
     """
@@ -1141,7 +1335,11 @@ final class CinemaTheater: NSObject, ObservableObject {
             let windowNumber = event.windowNumber
             MainActor.assumeIsolated {
                 let theater = CinemaTheater.shared
-                if theater.isOpen, windowNumber == theater.window?.windowNumber { theater.lastClick = Date() }
+                if theater.isOpen, windowNumber == theater.window?.windowNumber || windowNumber == theater.pipWindow?.windowNumber {
+                    theater.lastClick = Date()
+                    // You're at the controls: the next episode is yours to start.
+                    theater.nextEpisode.userActed()
+                }
             }
             return event
         }
@@ -1266,6 +1464,7 @@ final class CinemaTheater: NSObject, ObservableObject {
 
     /// Theater keys; everything else goes on to the player.
     private func handleKey(_ code: UInt16, command: Bool) -> Bool {
+        nextEpisode.userActed()
         switch (code, command) {
         case (53, false):
             // In the small window, Esc closes it (the film carries on where you were watching).

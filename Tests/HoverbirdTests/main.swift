@@ -41,6 +41,7 @@ let suites: [TestSuite] = [
     islandHitAreaTests,
     otherAppMenuCloserTests,
     cinemaSuggestionTests,
+    theaterContinuityTests,
     featureRegressionTests,
     islandContextRouterTests,
     permissionsSetupTests,

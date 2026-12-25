@@ -105,11 +105,18 @@ For Netflix, Prime Video and other streaming services (Settings › Cinema).
   even when another app has the keyboard), the Exit and Minimize buttons in the top-left corner (they fade
   away while you watch and come back when you move the pointer, use the trackpad or press a key), or the
   island; A changes the picture, and a note under the notch says what it trims.
-- **"Watch in the Theater?":** when a film or an episode starts on a streaming service (its app, a web app
-  or a browser tab), the island offers once to move it into the Theater — one click and it carries on there at
+  When an episode ends and Netflix lands on the next one, it starts by itself — but not when Netflix asks
+  "Are you still watching?". When you leave, what you came from gets the episode and the second you reached:
+  the Netflix web app or a Safari tab opens that episode at that second, so Netflix counts what you watched in
+  the Theater; an app that lets macOS move its player is moved to that second. Exit leaves it paused there;
+  closing the mini player carries on playing.
+- **"Watch in the Theater?":** when a film or an episode plays on a streaming service (its app, a web app
+  or a browser tab), the island offers to move it into the Theater — one click and it carries on there at
   the same second, paused where you were watching. It shows over full-screen video too and stays while the
-  pointer is on it; Not now leaves that service alone for an hour. Not for trailers, YouTube, Apple TV+ or
-  courses; Settings › Cinema can turn it off. The island keeps the poster it showed — the Prime Video app's
+  pointer is on it. Left unanswered, it asks again 5 minutes later; carrying on after a pause asks sooner
+  (never within a minute of the last time), and after you leave the Theater it waits 5 minutes, or asks as
+  soon as you press Play again after a pause. Not now leaves that service alone for an hour. Not for
+  trailers, YouTube, Apple TV+ or courses; Settings › Cinema can turn it off. The island keeps the poster it showed — the Prime Video app's
   poster stays in the Theater, where the website offers only its logo.
 - **Picture-in-picture (the mini player):** leave the full-screen Theater (Esc or the Minimize button), or just
   switch to another app or swipe to another Space, and the film keeps playing in a small window that floats over

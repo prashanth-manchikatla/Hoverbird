@@ -272,6 +272,39 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         }.value
     }
 
+    /// The app in macOS Now Playing right now, read fresh (nil: nothing there). A command sent while
+    /// nothing is in Now Playing makes macOS open Music for it, so the Theater's hand-back checks first.
+    func nowPlayingAppNow() async -> String? {
+        guard let scriptURL = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl"),
+              let frameworkPath = Bundle.main.privateFrameworksPath?.appending("/MediaRemoteAdapter.framework") else {
+            return nil
+        }
+        return await Task.detached(priority: .userInitiated) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            process.arguments = [scriptURL.path, frameworkPath, "get"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            do { try process.run() } catch { return nil as String? }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0,
+                  let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+            // A web player's own bundle is WebKit's; the app it plays in is the parent.
+            let id = (info["parentApplicationBundleIdentifier"] as? String) ?? (info["bundleIdentifier"] as? String)
+            return id?.isEmpty == false ? id : nil
+        }.value
+    }
+
+    /// Straight to MediaRemote, without the adapter. On macOS 26 the adapter's seek fails even for
+    /// a player that takes seeks (an AVKit app moved at once with MRMediaRemoteSetElapsedTime), and
+    /// a failure marks that app as refusing seeks for good. Used by the Theater's hand-back, which
+    /// checks the result itself; the island's scrubber keeps the seek below.
+    func seekDirectly(to time: Double) {
+        MRMediaRemoteSetElapsedTimeFunction(max(0, time))
+    }
+
     func seek(to time: Double) async {
         let target = max(0, time)
         let bundleID = playbackState.bundleIdentifier
